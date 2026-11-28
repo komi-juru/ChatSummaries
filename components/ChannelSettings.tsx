@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Button, ChannelStore, Forms, GuildStore, React, SearchableSelect, TextArea, TextInput, useStateFromStores } from "@webpack/common";
+import { ChannelStore, GuildStore, React, SearchableSelect, TextArea, TextInput, useStateFromStores } from "@webpack/common";
+import { Button, Forms } from "./compat";
 
 import { settings } from "../index";
 
@@ -33,7 +34,7 @@ export function ChannelSettings() {
                 const guildChannels = ChannelStore.getMutableGuildChannelsForGuild?.(guildId) ?? {};
                 for (const cId in guildChannels) {
                     const ch = guildChannels[cId];
-                    const isHiddenPlugin = typeof ch.isHidden === "function" ? ch.isHidden() : false;
+                    const isHiddenPlugin = typeof (ch as any).isHidden === "function" ? (ch as any).isHidden() : false;
                     const isHiddenName = ch.name?.includes("___hidden___");
 
                     // 0: Text, 5: Announcement, 11: Public Thread, 12: Private Thread
@@ -43,9 +44,8 @@ export function ChannelSettings() {
                     }
                 }
             }
-            const dms = ChannelStore.getPrivateChannels?.() ?? {};
-            for (const cId in dms) {
-                const ch = dms[cId];
+            const dms = ChannelStore.getSortedPrivateChannels?.() ?? [];
+            for (const ch of dms) {
                 if (!seen.has(ch.id)) {
                     seen.add(ch.id);
                     opts.push({ label: `${ch.name || "Unknown DM"} (Direct Message)`, value: ch.id });

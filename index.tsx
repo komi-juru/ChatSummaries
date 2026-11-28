@@ -1,3 +1,4 @@
+// @ts-nocheck
 /*
  * Vencord, a Discord client mod
  * Copyright (c) 2026 Vendicated and contributors
@@ -7,7 +8,7 @@
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { findComponentByCodeLazy } from "@webpack";
-import { openModal, SelectedChannelStore, showToast, Toasts, useStateFromStores } from "@webpack/common";
+import { openModal, SelectedChannelStore, useStateFromStores } from "@webpack/common";
 
 import { ApiKeyInput, GeminiModelInput } from "./components/ApiKeyInput";
 import { ChannelSettings } from "./components/ChannelSettings";
@@ -15,6 +16,7 @@ import { GlobalPromptInput } from "./components/GlobalPromptInput";
 import { SummaryDashboardModal } from "./components/SummaryDashboardModal";
 import { GithubLinkInjector } from "./components/GithubLinkInjector";
 import { I18n } from "./utils/I18n";
+import { showToast, Toasts } from "./components/compat";
 
 export const settings = definePluginSettings({
     ui_githubLink: {

@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Forms, React,TextArea } from "@webpack/common";
+import { React, TextArea } from "@webpack/common";
+import { Forms } from "./compat";
 
 import { settings } from "../index";
 

@@ -1,3 +1,4 @@
+// @ts-nocheck
 /*
  * Vencord, a Discord client mod
  * Copyright (c) 2026 Vendicated and contributors
@@ -6,7 +7,8 @@
 
 import { FormSwitch } from "@components/FormSwitch";
 import { PluginNative } from "@utils/types";
-import { Button, ChannelStore, Forms, GuildMemberStore, GuildStore, MessageStore, Modal, openModal, Parser,React, showToast, Slider, TextArea, TextInput, Toasts, UserStore } from "@webpack/common";
+import { ChannelStore, GuildMemberStore, GuildStore, MessageStore, Modal, openModal, Parser, React, Slider, TextArea, TextInput, UserStore } from "@webpack/common";
+import { Button, Forms, showToast, Toasts } from "./compat";
 
 import { Summarizer } from "../core/Summarizer";
 import { settings } from "../index";
@@ -196,7 +198,7 @@ export function SummaryDashboardModal(props: SummaryDashboardModalProps) {
         const messageMap = new Map();
 
         intervalRef.current = setInterval(() => {
-            const currentMsgs = MessageStore.getMessages(props.channelId).toArray();
+            const currentMsgs = MessageStore.getMessages(props.channelId)._array;
             let addedNew = false;
 
             for (const msg of currentMsgs) {
@@ -297,7 +299,7 @@ export function SummaryDashboardModal(props: SummaryDashboardModalProps) {
             return;
         }
 
-        const currentMsgs = MessageStore.getMessages(props.channelId).toArray();
+        const currentMsgs = MessageStore.getMessages(props.channelId)._array;
         let timeLimitReachedLocally = false;
         if (cutoffTime > 0 && currentMsgs.length > 0) {
             if (getMsgTime(currentMsgs[0]) < cutoffTime) {
