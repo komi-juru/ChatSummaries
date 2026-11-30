@@ -28,7 +28,7 @@ const muted = { color: "var(--text-muted)" } as const;
 function StepSlider({ values, value, format, onChange, disabled }: {
     values: readonly number[];
     value: number;
-    format(value: number): string;
+    format(value: number, short?: boolean): string;
     onChange(value: number): void;
     disabled: boolean;
 }) {
@@ -42,7 +42,8 @@ function StepSlider({ values, value, format, onChange, disabled }: {
                 minValue={0}
                 maxValue={values.length - 1}
                 markers={values.map((_, i) => i)}
-                onMarkerRender={i => format(values[i])}
+                // Markers are narrow: keep labels on one line (1000 → 1k).
+                onMarkerRender={i => <span style={{ whiteSpace: "nowrap" }}>{format(values[i], true)}</span>}
                 onValueRender={i => format(values[Math.round(i)])}
                 onValueChange={i => onChange(values[Math.round(i)])}
                 stickToMarkers
@@ -147,7 +148,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     ))}
                 </div>
                 {byCount
-                    ? <StepSlider values={MESSAGE_COUNTS} value={options.messageCount} format={count => String(count)} onChange={messageCount => update({ messageCount })} disabled={busy || failed != null} />
+                    ? <StepSlider values={MESSAGE_COUNTS} value={options.messageCount} format={(count, short) => short && count >= 1000 ? `${count / 1000}k` : String(count)} onChange={messageCount => update({ messageCount })} disabled={busy || failed != null} />
                     : <StepSlider values={TIME_RANGES} value={options.rangeHours} format={hours => `${hours}h`} onChange={rangeHours => update({ rangeHours })} disabled={busy || failed != null} />}
             </Section>
 

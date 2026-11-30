@@ -36,7 +36,7 @@ function load(relative) {
 
 const { collectByScrolling, CollectError } = load("core/collect.ts");
 const { selectMessages, latestMessages, describeForSummary, getMessageTime } = load("core/messages.ts");
-const { splitIntoSegments, splitBySpan, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
+const { splitIntoSegments, splitBySpan, isSegmentHeader, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 10, 30, 12);
@@ -289,4 +289,11 @@ test("collection waits while Discord is loading instead of scrolling again or gi
     };
     const result = await collectByScrolling("c1", 0, env, { ...fast, idleTicks: 5, targetCount: 6 });
     assert.equal(result.messages.length, 6);
+});
+
+test("segment headers are recognized and set apart in webhook text", () => {
+    assert.equal(isSegmentHeader("🕒 12:00–15:00 (10 messages)"), true);
+    assert.equal(isSegmentHeader("■ [Plans]"), false);
+    const text = formatWebhookDescription("🕒 06:00–12:00 (2 messages)\nQuiet\n🕒 12:00–18:00 (5 messages)\nBusy", 7);
+    assert.match(text, /Quiet\n\n\*\*🕒 12:00–18:00 \(5 messages\)\*\*\nBusy/);
 });

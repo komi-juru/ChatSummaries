@@ -10,11 +10,10 @@ import type { RenderModalProps } from "@vencord/discord-types";
 import { Modal, Parser } from "@webpack/common";
 import type { ReactNode } from "react";
 
-import { parseTopic } from "../core/prompt";
+import { isSegmentHeader, parseTopic } from "../core/prompt";
 import { showToast, Toasts } from "./compat";
 
 const topicStyle = {
-    marginTop: 16,
     marginBottom: 8,
     padding: "6px 10px",
     backgroundColor: "var(--brand-500)",
@@ -26,10 +25,38 @@ const topicStyle = {
 
 const lineStyle = { fontSize: 14, lineHeight: 1.5, color: "var(--text-normal)" } as const;
 
+const segmentStyle = {
+    fontSize: 15,
+    fontWeight: 700,
+    color: "var(--header-primary)",
+    marginBottom: 6
+} as const;
+
+/** Each 🕒 segment gets its own block, separated by space and a divider. */
 function renderSummary(summary: string): ReactNode[] {
+    let previous: "start" | "segment" | "topic" | "text" = "start";
     return summary.split("\n").map(line => line.trim()).filter(Boolean).map((line, i) => {
+        if (isSegmentHeader(line)) {
+            const first = previous === "start";
+            previous = "segment";
+            return (
+                <div key={i} style={{
+                    ...segmentStyle,
+                    marginTop: first ? 0 : 28,
+                    paddingTop: first ? 0 : 20,
+                    borderTop: first ? "none" : "1px solid var(--background-modifier-accent)"
+                }}>
+                    {line}
+                </div>
+            );
+        }
         const topic = parseTopic(line);
-        if (topic !== null) return <div key={i} style={{ ...topicStyle, marginTop: i === 0 ? 0 : 16 }}>■ {topic}</div>;
+        if (topic !== null) {
+            const marginTop = previous === "start" || previous === "segment" ? 10 : 18;
+            previous = "topic";
+            return <div key={i} style={{ ...topicStyle, marginTop }}>■ {topic}</div>;
+        }
+        previous = "text";
         if (line.startsWith("- ")) {
             return (
                 <div key={i} style={{ ...lineStyle, display: "flex", gap: 8, marginBottom: 4 }}>

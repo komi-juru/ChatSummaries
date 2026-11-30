@@ -161,6 +161,11 @@ Rules:
     return sections.join("\n\n");
 }
 
+/** Whether a summary line starts a time segment (`🕒 12:00–15:00 (100 messages)`). */
+export function isSegmentHeader(line: string): boolean {
+    return line.trimStart().startsWith("🕒");
+}
+
 /** A topic header line (`■ [Topic]`) with its decoration removed, or null for other lines. */
 export function parseTopic(line: string): string | null {
     const match = line.match(/^■\s*(.*)$/);
@@ -172,6 +177,8 @@ const EMBED_DESCRIPTION_LIMIT = 4096;
 /** Webhook embed text: topics highlighted with ANSI code blocks, cut at a line break if too long. */
 export function formatWebhookDescription(summary: string, messageCount: number): string {
     const body = summary.split("\n").map(line => {
+        // A blank line and bold text set each time segment apart.
+        if (isSegmentHeader(line)) return `\n**${line.trim()}**`;
         const topic = parseTopic(line.trim());
         return topic === null ? line : "```ansi\n\u001b[2;34m■ [" + topic + "]\u001b[0m\n```";
     }).join("\n");
