@@ -14,7 +14,7 @@ import { Modal, Slider, TextArea, TextInput, useEffect, useState } from "@webpac
 import type { ReactNode } from "react";
 
 import { displayNameForUserId } from "../core/discord";
-import { TIME_RANGES } from "../core/prompt";
+import { MESSAGE_COUNTS, TIME_RANGES } from "../core/prompt";
 import { cancelCollection, runSummary } from "../core/run";
 import { settings } from "../settings";
 import { type DashboardOptions, dashboardOptions, failedRuns, getStatus, useSummaryStatus } from "../store";
@@ -23,6 +23,34 @@ import { showToast, Toasts } from "./compat";
 const USER_ID = /^\d{17,20}$/;
 
 const muted = { color: "var(--text-muted)" } as const;
+
+/** A slider over a fixed list of values, with evenly spaced stops whatever the values are. */
+function StepSlider({ values, value, format, onChange, disabled }: {
+    values: readonly number[];
+    value: number;
+    format(value: number): string;
+    onChange(value: number): void;
+    disabled: boolean;
+}) {
+    const index = Math.max(0, values.indexOf(value));
+    return (
+        <div style={{ padding: "0 8px" }}>
+            <Slider
+                // Re-mount when the list changes so the handle starts at the right stop.
+                key={values.join()}
+                initialValue={index}
+                minValue={0}
+                maxValue={values.length - 1}
+                markers={values.map((_, i) => i)}
+                onMarkerRender={i => format(values[i])}
+                onValueRender={i => format(values[Math.round(i)])}
+                onValueChange={i => onChange(values[Math.round(i)])}
+                stickToMarkers
+                disabled={disabled}
+            />
+        </div>
+    );
+}
 
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode; }) {
     return (
@@ -52,6 +80,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const { apiKey } = settings.use(["apiKey"]);
 
     const busy = phase !== "idle";
+    const byCount = options.mode === "count";
     const collecting = phase === "collecting";
     const failed = failedRuns.get(channelId);
 
@@ -80,7 +109,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     };
 
     const mainLabel = !apiKey ? "API Key Required"
-        : collecting ? `Collecting… ${collected} messages`
+        : collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages`
             : busy ? "Summarizing…"
                 : failed ? `Retry Summary (${failed.messages.length} messages)`
                     : "Summarize";
@@ -97,17 +126,28 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                 </div>
             )}
 
-            <Section title="Time Range" description="Scroll up and collect every message from this period.">
-                <div style={{ padding: "0 8px" }}>
-                    <Slider
-                        initialValue={options.rangeHours}
-                        onValueChange={value => update({ rangeHours: Math.round(value) })}
-                        markers={[...TIME_RANGES]}
-                        onMarkerRender={marker => `${marker}h`}
-                        stickToMarkers
-                        disabled={busy || failed != null}
-                    />
+            <Section
+                title="Collect"
+                description={byCount
+                    ? "Scroll up until this many of the latest messages are collected."
+                    : "Scroll up and collect every message from this period."}
+            >
+                <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                    {(["time", "count"] as const).map(mode => (
+                        <Button
+                            key={mode}
+                            size="small"
+                            variant={options.mode === mode ? "primary" : "secondary"}
+                            onClick={() => update({ mode })}
+                            disabled={busy || failed != null}
+                        >
+                            {mode === "time" ? "Time Range" : "Message Count"}
+                        </Button>
+                    ))}
                 </div>
+                {byCount
+                    ? <StepSlider values={MESSAGE_COUNTS} value={options.messageCount} format={count => String(count)} onChange={messageCount => update({ messageCount })} disabled={busy || failed != null} />
+                    : <StepSlider values={TIME_RANGES} value={options.rangeHours} format={hours => `${hours}h`} onChange={rangeHours => update({ rangeHours })} disabled={busy || failed != null} />}
             </Section>
 
             <Divider style={{ marginBottom: 16 }} />

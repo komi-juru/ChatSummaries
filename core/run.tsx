@@ -9,12 +9,12 @@ import { ChannelStore, GuildStore, openModal } from "@webpack/common";
 import { showToast, Toasts } from "../components/compat";
 import { SummaryResultModal } from "../components/SummaryResultModal";
 import { DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
-import { type DashboardOptions, failedRuns, getStatus, setStatus } from "../store";
+import { type CollectMode, type DashboardOptions, failedRuns, getStatus, setStatus } from "../store";
 import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
 import { discordCollectorEnv, getDiscordLocale, makeNameResolver, returnToPresent } from "./discord";
-import { type ChatMessage, formatLog, selectMessages } from "./messages";
-import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitIntoSegments } from "./prompt";
+import { type ChatMessage, formatLog, latestMessages, selectMessages } from "./messages";
+import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments } from "./prompt";
 
 let collection: AbortController | null = null;
 
@@ -31,13 +31,15 @@ function saveTxt(channelId: string, messages: ChatMessage[]) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function collect(channelId: string, rangeHours: number) {
+async function collect(channelId: string, options: DashboardOptions) {
     collection = new AbortController();
     setStatus({ phase: "collecting", collected: 0 });
+    const byCount = options.mode === "count";
     try {
-        return await collectByScrolling(channelId, Date.now() - rangeHours * 3_600_000, discordCollectorEnv, {
+        return await collectByScrolling(channelId, byCount ? 0 : Date.now() - options.rangeHours * 3_600_000, discordCollectorEnv, {
             signal: collection.signal,
-            onProgress: count => setStatus({ collected: count })
+            onProgress: count => setStatus({ collected: count }),
+            targetCount: byCount ? options.messageCount : undefined
         });
     } finally {
         collection = null;
@@ -74,15 +76,16 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
     const retry = failedRuns.get(channelId);
     let messages: ChatMessage[];
     let collectedAt: number;
+    let mode: CollectMode;
     let rangeHours: number;
 
     if (retry) {
-        ({ messages, collectedAt, rangeHours } = retry);
+        ({ messages, collectedAt, mode, rangeHours } = retry);
     } else {
-        rangeHours = options.rangeHours;
+        ({ mode, rangeHours } = options);
         let result;
         try {
-            result = await collect(channelId, rangeHours);
+            result = await collect(channelId, options);
         } catch (error) {
             setStatus({ phase: "idle" });
             returnToPresent();
@@ -90,11 +93,15 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
             return showToast(message, Toasts.Type.FAILURE);
         }
         collectedAt = Date.now();
-        messages = selectMessages(result.messages, collectedAt - rangeHours * 3_600_000, options.authorIds);
+        // Count mode takes the newest N messages first, then applies the user filter to those.
+        messages = mode === "count"
+            ? selectMessages(latestMessages(selectMessages(result.messages, 0), options.messageCount), 0, options.authorIds)
+            : selectMessages(result.messages, collectedAt - rangeHours * 3_600_000, options.authorIds);
         if (!messages.length) {
             setStatus({ phase: "idle" });
             returnToPresent();
-            return showToast(options.authorIds.size ? "No messages from the selected users in this time range." : "No messages found in this time range.", Toasts.Type.MESSAGE);
+            const scope = mode === "count" ? `the last ${options.messageCount} messages` : "this time range";
+            return showToast(options.authorIds.size ? `No messages from the selected users in ${scope}.` : `No messages found in ${scope}.`, Toasts.Type.MESSAGE);
         }
         if (!result.complete) showToast(`Stopped collecting after 3 minutes. Summarizing the ${messages.length} messages collected.`, Toasts.Type.MESSAGE);
         if (options.autoSaveTxt) saveTxt(channelId, messages);
@@ -106,7 +113,8 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
 
     try {
         const nameOf = makeNameResolver(channelId);
-        const chatLog = buildChatLog(splitIntoSegments(messages, rangeHours, collectedAt), nameOf);
+        const segments = mode === "count" ? splitBySpan(messages) : splitIntoSegments(messages, rangeHours, collectedAt);
+        const chatLog = buildChatLog(segments, nameOf);
         const prompt = buildPrompt({
             language: languageName(getDiscordLocale()),
             customPrompt: getPromptForChannel(channelId),
@@ -121,7 +129,7 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
         sendToWebhook(channelId, summary, chatLog.messageCount);
     } catch (error) {
         const reason = (error as Error)?.message ?? String(error);
-        failedRuns.set(channelId, { messages, collectedAt, rangeHours, error: reason });
+        failedRuns.set(channelId, { messages, collectedAt, mode, rangeHours, error: reason });
         showToast(`Summary failed: ${reason} Open the dashboard to retry without collecting again.`, Toasts.Type.FAILURE);
     } finally {
         setStatus({ phase: "idle", collected: 0 });

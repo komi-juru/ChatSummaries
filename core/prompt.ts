@@ -7,6 +7,9 @@
 import { type ChatMessage, describeForSummary, getMessageTime, type NameResolver } from "./messages";
 
 export const TIME_RANGES = [1, 3, 6, 12, 24] as const;
+export const MESSAGE_COUNTS = [100, 250, 500, 1000, 2000] as const;
+
+const HOUR = 3_600_000;
 
 /** How each time range is split into segments that the summary reports separately. */
 const SEGMENTS: Record<number, { count: number; hours: number; }> = {
@@ -24,28 +27,48 @@ export interface Segment {
     messages: ChatMessage[];
 }
 
-const clock = (time: number) => {
-    const date = new Date(time);
-    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-};
+const pad = (value: number) => String(value).padStart(2, "0");
+const clock = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
-/** Splits messages into consecutive time segments ending at `now`, oldest segment first. */
-export function splitIntoSegments(messages: ChatMessage[], rangeHours: number, now: number): Segment[] {
-    const { count, hours } = SEGMENTS[rangeHours] ?? { count: 1, hours: rangeHours || 24 };
-    const length = hours * 3_600_000;
-    const segments: Segment[] = [];
-    for (let i = count - 1; i >= 0; i--) {
-        const end = now - i * length;
-        const start = end - length;
-        segments.push({ start, end, label: `🕒 ${clock(start)}–${clock(end)}`, messages: [] });
-    }
+/** "12:00–18:00", or with dates ("11/29 22:00–11/30 04:00") when the segments span more than one day. */
+function labelFor(start: number, end: number, withDate: boolean) {
+    const format = (time: number) => {
+        const date = new Date(time);
+        return withDate ? `${date.getMonth() + 1}/${date.getDate()} ${clock(date)}` : clock(date);
+    };
+    return `🕒 ${format(start)}–${format(end)}`;
+}
+
+function segment(messages: ChatMessage[], start: number, end: number, count: number): Segment[] {
+    const length = (end - start) / count;
+    const withDate = new Date(start).toDateString() !== new Date(end).toDateString();
+    const segments: Segment[] = Array.from({ length: count }, (_, i) => {
+        const segmentStart = start + i * length;
+        const segmentEnd = i === count - 1 ? end : start + (i + 1) * length;
+        return { start: segmentStart, end: segmentEnd, label: labelFor(segmentStart, segmentEnd, withDate), messages: [] };
+    });
     for (const message of messages) {
         const time = getMessageTime(message);
-        // The newest segment includes `now` so a message sent at the moment of collection is not dropped.
-        const segment = segments.find((s, i) => time >= s.start && (time < s.end || (i === segments.length - 1 && time <= s.end)));
-        segment?.messages.push(message);
+        // The newest segment includes its end so the most recent message is not dropped.
+        const target = segments.find((s, i) => time >= s.start && (time < s.end || (i === count - 1 && time <= s.end)));
+        target?.messages.push(message);
     }
     return segments;
+}
+
+/** Time-range mode: consecutive segments ending at `now`, oldest first. */
+export function splitIntoSegments(messages: ChatMessage[], rangeHours: number, now: number): Segment[] {
+    const { count, hours } = SEGMENTS[rangeHours] ?? { count: 1, hours: rangeHours || 24 };
+    return segment(messages, now - count * hours * HOUR, now, count);
+}
+
+/** Message-count mode: the span from the oldest to the newest message, in up to four segments of at least three hours. */
+export function splitBySpan(messages: ChatMessage[]): Segment[] {
+    if (!messages.length) return [];
+    const times = messages.map(getMessageTime);
+    const start = Math.min(...times), end = Math.max(...times);
+    const count = Math.min(4, Math.max(1, Math.ceil((end - start) / (3 * HOUR))));
+    return segment(messages, start, end, count);
 }
 
 /** The chat log sent to the model: one block per non-empty segment. */

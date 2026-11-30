@@ -35,6 +35,11 @@ export function selectMessages(messages: Iterable<ChatMessage>, cutoff: number, 
         .sort((a, b) => getMessageTime(a) - getMessageTime(b));
 }
 
+/** The newest `count` messages, oldest first. */
+export function latestMessages(messages: ChatMessage[], count: number): ChatMessage[] {
+    return messages.length > count ? messages.slice(messages.length - count) : messages;
+}
+
 /** Laughs, punctuation and other filler that carry no content for a summary. */
 const LOW_VALUE = /^[ㅋㅎㅠㅜw?!~.\s]+$/i;
 

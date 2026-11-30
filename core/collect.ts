@@ -45,12 +45,14 @@ export interface CollectOptions {
     maxDurationMs?: number;
     /** Ticks without new messages before assuming the top of the channel was reached. */
     idleTicks?: number;
+    /** Stop once this many messages are collected (message-count mode). */
+    targetCount?: number;
 }
 
 const MISSING_SCROLLER_TICKS = 3;
 
 export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
-    const { onProgress, signal, intervalMs = 500, maxDurationMs = 180_000, idleTicks = 10 } = options;
+    const { onProgress, signal, intervalMs = 500, maxDurationMs = 180_000, idleTicks = 10, targetCount = Infinity } = options;
     const collected = new Map<string, ChatMessage>();
     const startedAt = env.now();
     let idle = 0;
@@ -83,7 +85,7 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
             onProgress?.(collected.size);
 
             const reachedCutoff = cutoff > 0 && messages.length > 0 && getMessageTime(messages[0]) < cutoff;
-            if (reachedCutoff || hasMoreBefore === false || idle >= idleTicks) {
+            if (reachedCutoff || collected.size >= targetCount || hasMoreBefore === false || idle >= idleTicks) {
                 return finish({ messages: [...collected.values()], complete: true });
             }
             if (env.now() - startedAt >= maxDurationMs) {

@@ -35,8 +35,8 @@ function load(relative) {
 }
 
 const { collectByScrolling, CollectError } = load("core/collect.ts");
-const { selectMessages, describeForSummary, getMessageTime } = load("core/messages.ts");
-const { splitIntoSegments, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
+const { selectMessages, latestMessages, describeForSummary, getMessageTime } = load("core/messages.ts");
+const { splitIntoSegments, splitBySpan, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 10, 30, 12);
@@ -214,4 +214,35 @@ test("webhook text highlights topics and never exceeds the embed limit or leaves
     assert.ok(long.length <= 4096, `length ${long.length}`);
     assert.equal((long.match(/```/g) || []).length % 2, 0);
     assert.ok(long.endsWith("…"));
+});
+
+test("message-count mode stops scrolling once enough messages are collected", async () => {
+    const history = Array.from({ length: 40 }, (_, i) => msg(`m${i}`, NOW - (40 - i) * HOUR));
+    const env = fakeDiscord({ history, pageSize: 5 });
+    const result = await collectByScrolling("c1", 0, env, { ...fast, targetCount: 12 });
+    assert.equal(result.complete, true);
+    assert.ok(result.messages.length >= 12 && result.messages.length < 40);
+    assert.equal(env.scrolls, 2);
+    assert.deepEqual(latestMessages(selectMessages(result.messages, 0), 12).map(m => m.id), history.slice(-12).map(m => m.id));
+});
+
+test("message-count mode with fewer messages than asked ends at the top of the channel", async () => {
+    const history = [msg("a", NOW - 2 * HOUR), msg("b", NOW - HOUR)];
+    const result = await collectByScrolling("c1", 0, fakeDiscord({ history, pageSize: 1 }), { ...fast, targetCount: 500 });
+    assert.equal(result.complete, true);
+    assert.equal(result.messages.length, 2);
+});
+
+test("span segments cover the oldest to the newest message, at most four, with dates across days", () => {
+    const short = splitBySpan([msg("a", NOW - HOUR), msg("b", NOW)]);
+    assert.equal(short.length, 1);
+    assert.equal(short[0].messages.length, 2);
+
+    const long = splitBySpan(Array.from({ length: 30 }, (_, i) => msg(`m${i}`, NOW - i * 2 * HOUR)));
+    assert.equal(long.length, 4);
+    assert.equal(long.flatMap(s => s.messages).length, 30);
+    assert.match(long[0].label, /^🕒 \d+\/\d+ \d{2}:\d{2}–\d+\/\d+ \d{2}:\d{2}$/);
+
+    assert.deepEqual(splitBySpan([]), []);
+    assert.equal(splitBySpan([msg("only", NOW)])[0].messages.length, 1);
 });

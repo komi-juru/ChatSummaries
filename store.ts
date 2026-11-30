@@ -43,15 +43,20 @@ export function useSummaryStatus(): SummaryStatus {
 export interface FailedRun {
     messages: ChatMessage[];
     collectedAt: number;
+    mode: CollectMode;
     rangeHours: number;
     error: string;
 }
 
 export const failedRuns = new Map<string, FailedRun>();
 
+export type CollectMode = "time" | "count";
+
 /** Dashboard choices, kept while Discord is open so reopening the dashboard restores them. */
 export const dashboardOptions = {
+    mode: "time" as CollectMode,
     rangeHours: 24,
+    messageCount: 500,
     oneTimePrompt: "",
     keepFormat: true,
     autoSaveTxt: false,
