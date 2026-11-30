@@ -275,3 +275,18 @@ test("span segments cover the oldest to the newest message, at most four, with d
     assert.deepEqual(splitBySpan([]), []);
     assert.equal(splitBySpan([msg("only", NOW)])[0].messages.length, 1);
 });
+
+test("collection waits while Discord is loading instead of scrolling again or giving up", async () => {
+    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
+    const env = fakeDiscord({ history, pageSize: 2 });
+    // Every scroll triggers a slow load: Discord reports loading for 30 ticks before the older page appears.
+    let loadingTicks = 0, pending = false;
+    const scroll = env.scrollToTop, getLoaded = env.getLoaded;
+    env.scrollToTop = () => { assert.equal(pending, false, "must not scroll while loading"); pending = true; loadingTicks = 30; return true; };
+    env.getLoaded = channel => {
+        if (pending && --loadingTicks <= 0) { pending = false; scroll(); env.scrolls--; }
+        return { ...getLoaded(channel), loading: pending };
+    };
+    const result = await collectByScrolling("c1", 0, env, { ...fast, idleTicks: 5, targetCount: 6 });
+    assert.equal(result.messages.length, 6);
+});

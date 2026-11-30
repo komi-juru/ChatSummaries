@@ -72,14 +72,23 @@ function findChatScroller(): HTMLElement | null {
 
 export const discordCollectorEnv: CollectorEnv = {
     getLoaded(channelId) {
-        const loaded = MessageStore.getMessages(channelId) as any;
-        return { messages: loaded?._array ?? [], hasMoreBefore: loaded?.hasMoreBefore };
+        const loaded = MessageStore.getMessages(channelId);
+        return {
+            messages: loaded?._array ?? [],
+            hasMoreBefore: loaded?.hasMoreBefore,
+            loading: Boolean(loaded?.loadingMore || MessageStore.isLoadingMessages?.(channelId))
+        };
     },
     getSelectedChannelId: () => SelectedChannelStore.getChannelId(),
     scrollToTop() {
         const scroller = findChatScroller();
-        if (scroller) scroller.scrollTop = 0;
-        return scroller != null;
+        if (!scroller) return false;
+        // Setting scrollTop to 0 when it already is 0 changes nothing, so Discord would not load more.
+        // Step down a little first and announce the scroll so Discord always sees the move to the top.
+        if (scroller.scrollTop === 0) scroller.scrollTop = 1;
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("scroll"));
+        return true;
     },
     now: () => Date.now()
 };

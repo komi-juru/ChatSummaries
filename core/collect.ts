@@ -11,8 +11,8 @@ import { type ChatMessage, getMessageTime } from "./messages";
  * The Discord-facing parts are passed in, so the stopping rules can be tested without Discord.
  */
 export interface CollectorEnv {
-    /** Messages Discord has loaded for the channel, oldest first. */
-    getLoaded(channelId: string): { messages: ChatMessage[]; hasMoreBefore?: boolean; };
+    /** Messages Discord has loaded for the channel, oldest first, and whether it is still fetching older ones. */
+    getLoaded(channelId: string): { messages: ChatMessage[]; hasMoreBefore?: boolean; loading?: boolean; };
     getSelectedChannelId(): string | null | undefined;
     /** Scrolls the visible chat to the top; false when the chat scroller cannot be found. */
     scrollToTop(): boolean;
@@ -43,7 +43,7 @@ export interface CollectOptions {
     intervalMs?: number;
     /** Stop after this long even if older messages remain. */
     maxDurationMs?: number;
-    /** Ticks without new messages before assuming the top of the channel was reached. */
+    /** Ticks without new messages (while Discord is not loading) before assuming the top of the channel was reached. */
     idleTicks?: number;
     /** Stop once this many messages are collected (message-count mode). */
     targetCount?: number;
@@ -52,7 +52,7 @@ export interface CollectOptions {
 const MISSING_SCROLLER_TICKS = 3;
 
 export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
-    const { onProgress, signal, intervalMs = 500, maxDurationMs = 180_000, idleTicks = 10, targetCount = Infinity } = options;
+    const { onProgress, signal, intervalMs = 500, maxDurationMs = 180_000, idleTicks = 16, targetCount = Infinity } = options;
     const collected = new Map<string, ChatMessage>();
     const startedAt = env.now();
     let idle = 0;
@@ -73,7 +73,7 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
         const tick = () => {
             if (env.getSelectedChannelId() !== channelId) return finish(new CollectError("channel_changed"));
 
-            const { messages, hasMoreBefore } = env.getLoaded(channelId);
+            const { messages, hasMoreBefore, loading } = env.getLoaded(channelId);
             let added = false;
             for (const message of messages) {
                 if (!collected.has(message.id)) {
@@ -81,7 +81,8 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
                     added = true;
                 }
             }
-            idle = added ? 0 : idle + 1;
+            // Time spent waiting for Discord to answer is not "nothing new": only idle ticks count toward giving up.
+            idle = added ? 0 : loading ? idle : idle + 1;
             onProgress?.(collected.size);
 
             const reachedCutoff = cutoff > 0 && messages.length > 0 && getMessageTime(messages[0]) < cutoff;
@@ -92,8 +93,11 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
                 return finish({ messages: [...collected.values()], complete: false });
             }
 
-            if (env.scrollToTop()) missingScroller = 0;
-            else if (++missingScroller >= MISSING_SCROLLER_TICKS) return finish(new CollectError("no_scroller"));
+            // Scrolling again while Discord is still fetching can make it skip a page; wait for the load to finish.
+            if (!loading) {
+                if (env.scrollToTop()) missingScroller = 0;
+                else if (++missingScroller >= MISSING_SCROLLER_TICKS) return finish(new CollectError("no_scroller"));
+            }
 
             timer = setTimeout(tick, intervalMs);
         };
