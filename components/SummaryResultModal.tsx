@@ -42,7 +42,7 @@ function renderSummary(summary: string): ReactNode[] {
     });
 }
 
-export function SummaryResultModal({ summary, messageCount, ...props }: RenderModalProps & { summary: string; messageCount: number; }) {
+export function SummaryResultModal({ summary, messageCount, createdAt, ...props }: RenderModalProps & { summary: string; messageCount: number; createdAt: number; }) {
     const copy = () => {
         navigator.clipboard.writeText(`Summary (${messageCount} messages)\n${summary}`)
             .then(() => showToast("Copied to clipboard!", Toasts.Type.SUCCESS))
@@ -52,7 +52,7 @@ export function SummaryResultModal({ summary, messageCount, ...props }: RenderMo
     return (
         <Modal {...props} title="Summary Result">
             <Paragraph style={{ marginBottom: 12, color: "var(--text-muted)" }}>
-                Summarized from {messageCount} messages.
+                Summarized from {messageCount} messages at {new Date(createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
             </Paragraph>
             <div style={{ padding: 16, backgroundColor: "var(--background-secondary)", borderRadius: 8, maxHeight: 450, overflowY: "auto", marginBottom: 16 }}>
                 {renderSummary(summary)}

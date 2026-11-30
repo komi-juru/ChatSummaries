@@ -9,7 +9,7 @@ import { ChannelStore, GuildStore, openModal } from "@webpack/common";
 import { showToast, Toasts } from "../components/compat";
 import { SummaryResultModal } from "../components/SummaryResultModal";
 import { DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
-import { type CollectMode, type DashboardOptions, failedRuns, getStatus, setStatus } from "../store";
+import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSummaries, type SavedSummary, setStatus } from "../store";
 import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
 import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
@@ -17,6 +17,10 @@ import { type ChatMessage, formatLog, latestMessages, selectMessages } from "./m
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments } from "./prompt";
 
 let collection: AbortController | null = null;
+
+export function openSavedSummary({ summary, messageCount, createdAt }: SavedSummary) {
+    openModal(props => <SummaryResultModal {...props} summary={summary} messageCount={messageCount} createdAt={createdAt} />);
+}
 
 export function cancelCollection() {
     collection?.abort();
@@ -124,7 +128,9 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
         const summary = await generateSummary(settings.store.apiModel?.trim() || DEFAULT_MODEL, apiKey, prompt);
 
         failedRuns.delete(channelId);
-        openModal(props => <SummaryResultModal {...props} summary={summary} messageCount={chatLog.messageCount} />);
+        const saved = { summary, messageCount: chatLog.messageCount, createdAt: Date.now() };
+        lastSummaries.set(channelId, saved);
+        openSavedSummary(saved);
         sendToWebhook(channelId, summary, chatLog.messageCount);
     } catch (error) {
         const reason = (error as Error)?.message ?? String(error);

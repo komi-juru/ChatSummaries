@@ -50,6 +50,15 @@ export interface FailedRun {
 
 export const failedRuns = new Map<string, FailedRun>();
 
+/** The latest summary of each channel, so a closed result can be opened again without re-collecting. */
+export interface SavedSummary {
+    summary: string;
+    messageCount: number;
+    createdAt: number;
+}
+
+export const lastSummaries = new Map<string, SavedSummary>();
+
 export type CollectMode = "time" | "count";
 
 /** Dashboard choices, kept while Discord is open so reopening the dashboard restores them. */

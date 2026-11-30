@@ -15,9 +15,9 @@ import type { ReactNode } from "react";
 
 import { displayNameForUserId } from "../core/discord";
 import { MESSAGE_COUNTS, TIME_RANGES } from "../core/prompt";
-import { cancelCollection, runSummary } from "../core/run";
+import { cancelCollection, openSavedSummary, runSummary } from "../core/run";
 import { settings } from "../settings";
-import { type DashboardOptions, dashboardOptions, failedRuns, getStatus, useSummaryStatus } from "../store";
+import { type DashboardOptions, dashboardOptions, failedRuns, getStatus, lastSummaries, useSummaryStatus } from "../store";
 import { showToast, Toasts } from "./compat";
 
 const USER_ID = /^\d{17,20}$/;
@@ -83,6 +83,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const byCount = options.mode === "count";
     const collecting = phase === "collecting";
     const failed = failedRuns.get(channelId);
+    const lastSummary = lastSummaries.get(channelId);
 
     // Closing the dashboard while collecting cancels the collection instead of leaving it scrolling unseen.
     useEffect(() => () => { if (getStatus().phase === "collecting") cancelCollection(); }, []);
@@ -231,6 +232,11 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     {mainLabel}
                 </Button>
                 {collecting && <Button variant="dangerSecondary" onClick={cancelCollection}>Cancel</Button>}
+                {!busy && lastSummary && (
+                    <Button variant="secondary" onClick={() => openSavedSummary(lastSummary)}>
+                        View Last Summary ({new Date(lastSummary.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})
+                    </Button>
+                )}
             </div>
             {collecting && (
                 <Paragraph style={muted}>Stay in this channel until collection finishes.</Paragraph>
