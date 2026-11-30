@@ -52,11 +52,13 @@ export interface CollectOptions {
 const MISSING_SCROLLER_TICKS = 3;
 
 export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
-    const { onProgress, signal, intervalMs = 500, maxDurationMs = 180_000, idleTicks = 16, targetCount = Infinity } = options;
+    // 0.8s per step and 20 idle steps: Discord gets about 16 seconds without new messages before collection ends.
+    const { onProgress, signal, intervalMs = 800, maxDurationMs = 240_000, idleTicks = 20, targetCount = Infinity } = options;
     const collected = new Map<string, ChatMessage>();
     const startedAt = env.now();
     let idle = 0;
     let missingScroller = 0;
+    let wasLoading = false;
 
     return new Promise((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -93,8 +95,11 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
                 return finish({ messages: [...collected.values()], complete: false });
             }
 
-            // Scrolling again while Discord is still fetching can make it skip a page; wait for the load to finish.
-            if (!loading) {
+            // Scrolling again while Discord is still fetching can make it skip a page. Wait for the load to finish,
+            // then one more step so the new messages are rendered and the scroll position has settled.
+            const settling = wasLoading && !loading;
+            wasLoading = Boolean(loading);
+            if (!loading && !settling) {
                 if (env.scrollToTop()) missingScroller = 0;
                 else if (++missingScroller >= MISSING_SCROLLER_TICKS) return finish(new CollectError("no_scroller"));
             }

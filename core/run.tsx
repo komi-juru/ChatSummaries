@@ -107,7 +107,7 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
             const scope = mode === "count" ? `the last ${options.messageCount} messages` : "this time range";
             return showToast(options.authorIds.size ? `No messages from the selected users in ${scope}.` : `No messages found in ${scope}.`, Toasts.Type.MESSAGE);
         }
-        if (!result.complete) showToast(`Stopped collecting after 3 minutes. Summarizing the ${messages.length} messages collected.`, Toasts.Type.MESSAGE);
+        if (!result.complete) showToast(`Stopped collecting after 4 minutes. Summarizing the ${messages.length} messages collected.`, Toasts.Type.MESSAGE);
         if (options.autoSaveTxt) saveTxt(channelId, messages);
     }
 

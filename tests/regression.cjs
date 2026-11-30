@@ -297,3 +297,23 @@ test("segment headers are recognized and set apart in webhook text", () => {
     const text = formatWebhookDescription("🕒 06:00–12:00 (2 messages)\nQuiet\n🕒 12:00–18:00 (5 messages)\nBusy", 7);
     assert.match(text, /Quiet\n\n\*\*🕒 12:00–18:00 \(5 messages\)\*\*\nBusy/);
 });
+
+test("after a load finishes, collection waits one more step before scrolling again", async () => {
+    const history = Array.from({ length: 4 }, (_, i) => msg(`m${i}`, NOW - (4 - i) * HOUR));
+    const env = fakeDiscord({ history, pageSize: 1 });
+    const events = [];
+    let loadingTicks = 0;
+    const scroll = env.scrollToTop, getLoaded = env.getLoaded;
+    env.scrollToTop = () => { events.push("scroll"); loadingTicks = 2; return true; };
+    env.getLoaded = channel => {
+        const loading = loadingTicks > 0;
+        if (loading && --loadingTicks === 0) { scroll(); env.scrolls--; }
+        events.push(loading ? "loading" : "ready");
+        return { ...getLoaded(channel), loading };
+    };
+    await collectByScrolling("c1", 0, env, { ...fast, targetCount: 4 });
+    // Pattern per page: scroll, loading ticks, one settling "ready" tick without a scroll, then the next scroll.
+    const afterFirstLoad = events.slice(events.indexOf("loading"));
+    const firstReady = afterFirstLoad.indexOf("ready");
+    assert.equal(afterFirstLoad[firstReady + 1], "ready", `events: ${events.join(",")}`);
+});
