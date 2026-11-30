@@ -12,7 +12,7 @@ import { DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
 import { type CollectMode, type DashboardOptions, failedRuns, getStatus, setStatus } from "../store";
 import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
-import { discordCollectorEnv, getDiscordLocale, makeNameResolver, returnToPresent } from "./discord";
+import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
 import { type ChatMessage, formatLog, latestMessages, selectMessages } from "./messages";
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments } from "./prompt";
 
@@ -23,7 +23,7 @@ export function cancelCollection() {
 }
 
 function saveTxt(channelId: string, messages: ChatMessage[]) {
-    const url = URL.createObjectURL(new Blob([formatLog(messages, makeNameResolver(channelId))], { type: "text/plain;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([formatLog(messages, makeLogContext(channelId))], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = `channel-${channelId}-log.txt`;
@@ -112,9 +112,8 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
     if (!retry) setTimeout(returnToPresent, 150);
 
     try {
-        const nameOf = makeNameResolver(channelId);
         const segments = mode === "count" ? splitBySpan(messages) : splitIntoSegments(messages, rangeHours, collectedAt);
-        const chatLog = buildChatLog(segments, nameOf);
+        const chatLog = buildChatLog(segments, makeLogContext(channelId));
         const prompt = buildPrompt({
             language: languageName(getDiscordLocale()),
             customPrompt: getPromptForChannel(channelId),

@@ -14,9 +14,30 @@ export interface ChatMessage {
     embeds?: unknown[];
     sticker_items?: unknown[];
     stickerItems?: unknown[];
+    messageReference?: { message_id?: string; } | null;
 }
 
 export type NameResolver = (author: ChatMessage["author"]) => string;
+
+/** Turns Discord IDs in messages into names the model (and a reader) can understand. */
+export interface LogContext {
+    nameOf: NameResolver;
+    userName?(id: string): string | null | undefined;
+    roleName?(id: string): string | null | undefined;
+    channelName?(id: string): string | null | undefined;
+    /** Author name of a replied-to message that is not in the collected log. */
+    replyAuthor?(messageId: string): string | null | undefined;
+}
+
+/** Replaces mentions, custom emojis and timestamps with readable text. */
+export function readableContent(content: string, context: LogContext): string {
+    return content
+        .replace(/<@!?(\d+)>/g, (_, id) => `@${context.userName?.(id) ?? "unknown-user"}`)
+        .replace(/<@&(\d+)>/g, (_, id) => `@${context.roleName?.(id) ?? "role"}`)
+        .replace(/<#(\d+)>/g, (_, id) => `#${context.channelName?.(id) ?? "channel"}`)
+        .replace(/<a?:(\w+):\d+>/g, ":$1:")
+        .replace(/<t:(-?\d+)(?::[a-zA-Z])?>/g, (_, seconds) => new Date(Number(seconds) * 1000).toLocaleString());
+}
 
 export function getMessageTime(message: ChatMessage): number {
     const timestamp = message?.timestamp as any;
@@ -43,20 +64,27 @@ export function latestMessages(messages: ChatMessage[], count: number): ChatMess
 /** Laughs, punctuation and other filler that carry no content for a summary. */
 const LOW_VALUE = /^[ㅋㅎㅠㅜw?!~.\s]+$/i;
 
-/** One chat-log line for the model, or null when the message has nothing to summarize. */
-export function describeForSummary(message: ChatMessage, nameOf: NameResolver): string | null {
-    let text = message.content ?? "";
+/**
+ * One chat-log line for the model, or null when the message has nothing to summarize.
+ * `inLog` lets replies name their target when the replied-to message was collected too.
+ */
+export function describeForSummary(message: ChatMessage, context: LogContext, inLog: ReadonlyMap<string, ChatMessage> = new Map()): string | null {
+    let text = readableContent(message.content ?? "", context);
     if (LOW_VALUE.test(text)) text = "";
     if (message.attachments?.length) text += " [Attachment]";
     if (message.embeds?.length && !text.includes("http")) text += " [Link/Embed]";
     if (message.sticker_items?.length || message.stickerItems?.length) text += " [Sticker]";
     text = text.trim();
-    return text ? `${nameOf(message.author)}: ${text}` : null;
+    if (!text) return null;
+
+    const repliedTo = message.messageReference?.message_id;
+    const replyName = repliedTo && (inLog.has(repliedTo) ? context.nameOf(inLog.get(repliedTo)!.author) : context.replyAuthor?.(repliedTo));
+    return `${context.nameOf(message.author)}: ${replyName ? `(↪ ${replyName}) ` : ""}${text}`;
 }
 
 /** Plain-text log for the TXT export. */
-export function formatLog(messages: ChatMessage[], nameOf: NameResolver): string {
+export function formatLog(messages: ChatMessage[], context: LogContext): string {
     return messages
-        .map(message => `[${new Date(getMessageTime(message)).toLocaleString()}] ${nameOf(message.author)}: ${message.content ?? ""}`)
+        .map(message => `[${new Date(getMessageTime(message)).toLocaleString()}] ${context.nameOf(message.author)}: ${readableContent(message.content ?? "", context)}`)
         .join("\n");
 }

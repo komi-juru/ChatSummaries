@@ -5,10 +5,10 @@
  */
 
 import { findByPropsLazy } from "@webpack";
-import { ChannelStore, GuildMemberStore, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
+import { ChannelStore, GuildMemberStore, GuildRoleStore, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
 import type { CollectorEnv } from "./collect";
-import type { ChatMessage } from "./messages";
+import type { ChatMessage, LogContext } from "./messages";
 
 const LocaleStore = findByPropsLazy("getLocale");
 
@@ -33,6 +33,26 @@ export function makeNameResolver(channelId: string) {
 export function displayNameForUserId(channelId: string, userId: string): string {
     const user = UserStore.getUser(userId);
     return makeNameResolver(channelId)(user ? { id: userId, username: user.username, globalName: user.globalName } : { id: userId, username: userId });
+}
+
+/** Resolves mentions, roles, channels and reply targets for the chat log. Unknown IDs resolve to null. */
+export function makeLogContext(channelId: string): LogContext {
+    const nameOf = makeNameResolver(channelId);
+    const guildId = ChannelStore.getChannel(channelId)?.guild_id;
+    const safe = <T,>(read: () => T) => { try { return read(); } catch { return null; } };
+    return {
+        nameOf,
+        userName: id => safe(() => {
+            const user = UserStore.getUser(id);
+            return user ? nameOf({ id, username: user.username, globalName: user.globalName }) : null;
+        }),
+        roleName: id => safe(() => guildId ? GuildRoleStore.getRole(guildId, id)?.name : null),
+        channelName: id => safe(() => ChannelStore.getChannel(id)?.name),
+        replyAuthor: id => safe(() => {
+            const author = MessageStore.getMessage(channelId, id)?.author;
+            return author ? nameOf(author) : null;
+        })
+    };
 }
 
 const isScrollable = (element: Element) => {
