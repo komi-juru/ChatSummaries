@@ -14,7 +14,7 @@ import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSum
 import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
 import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
-import { type ChatMessage, formatLog, latestMessages, selectMessages } from "./messages";
+import { type ChatMessage, formatLog, isConversation, latestMessages, selectMessages } from "./messages";
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments } from "./prompt";
 
 const logger = new Logger("ChatSummaries");
@@ -45,7 +45,8 @@ async function collect(channelId: string, options: DashboardOptions) {
         return await collectByScrolling(channelId, byCount ? 0 : Date.now() - options.rangeHours * 3_600_000, discordCollectorEnv, {
             signal: collection.signal,
             onProgress: count => setStatus({ collected: count }),
-            targetCount: byCount ? options.messageCount : undefined
+            targetCount: byCount ? options.messageCount : undefined,
+            countsToward: message => isConversation(message, options.includeBots, options.authorIds)
         });
     } finally {
         collection = null;
@@ -114,10 +115,11 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             return showToast(message, Toasts.Type.FAILURE);
         }
         collectedAt = Date.now();
-        // Count mode takes the newest N messages first, then applies the user filter to those.
+        const conversation = result.messages.filter(message => isConversation(message, options.includeBots, options.authorIds));
+        // Count mode takes the newest N conversation messages first, then applies the user filter to those.
         messages = mode === "count"
-            ? selectMessages(latestMessages(selectMessages(result.messages, 0), options.messageCount), 0, options.authorIds)
-            : selectMessages(result.messages, collectedAt - rangeHours * 3_600_000, options.authorIds);
+            ? selectMessages(latestMessages(selectMessages(conversation, 0), options.messageCount), 0, options.authorIds)
+            : selectMessages(conversation, collectedAt - rangeHours * 3_600_000, options.authorIds);
         if (!messages.length) {
             setStatus({ phase: "idle" });
             returnToPresent();

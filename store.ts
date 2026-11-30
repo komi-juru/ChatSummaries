@@ -69,6 +69,7 @@ export const dashboardOptions = {
     oneTimePrompt: "",
     keepFormat: true,
     autoSaveTxt: false,
+    includeBots: false,
     showAdvanced: false,
     authorIds: new Set<string>()
 };

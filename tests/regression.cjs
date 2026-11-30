@@ -35,7 +35,7 @@ function load(relative) {
 }
 
 const { collectByScrolling, CollectError } = load("core/collect.ts");
-const { selectMessages, latestMessages, describeForSummary, getMessageTime } = load("core/messages.ts");
+const { selectMessages, latestMessages, isConversation, describeForSummary, getMessageTime } = load("core/messages.ts");
 const { splitIntoSegments, splitBySpan, isSegmentHeader, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
 
 const HOUR = 3_600_000;
@@ -371,4 +371,29 @@ test("an error in a later collection step ends collection instead of hanging", a
     const scroll = env.scrollUp;
     env.scrollUp = () => { if (env.scrolls === 2) throw new Error("layout changed"); return scroll(); };
     await assert.rejects(collectByScrolling("c1", 0, env, fast), /layout changed/);
+});
+
+test("system messages are always left out; bots only when not wanted or not picked", () => {
+    const join = msg("join", NOW, { type: 7 });
+    const pin = msg("pin", NOW, { type: 6 });
+    const reply = msg("reply", NOW, { type: 19 });
+    const bot = msg("bot", NOW, { author: { id: "9", username: "MusicBot", bot: true } });
+    const human = msg("human", NOW, { type: 0 });
+    const untyped = msg("untyped", NOW);
+    const kept = (includeBots, ids) => [join, pin, reply, bot, human, untyped].filter(m => isConversation(m, includeBots, ids)).map(m => m.id);
+    assert.deepEqual(kept(false), ["reply", "human", "untyped"]);
+    assert.deepEqual(kept(true), ["reply", "bot", "human", "untyped"]);
+    assert.deepEqual(kept(false, new Set(["9"])), ["reply", "bot", "human", "untyped"]);
+});
+
+test("message-count mode counts only conversation messages toward the target", async () => {
+    // Every other message is from a bot: reaching 4 conversation messages needs 8 loaded messages.
+    const history = Array.from({ length: 12 }, (_, i) => msg(`m${i}`, NOW - (12 - i) * HOUR, i % 2 ? { author: { id: "9", username: "bot", bot: true } } : {}));
+    const counts = [];
+    const result = await collectByScrolling("c1", 0, fakeDiscord({ history, pageSize: 2 }), {
+        ...fast, targetCount: 4, countsToward: m => isConversation(m, false), onProgress: count => counts.push(count)
+    });
+    assert.equal(result.messages.filter(m => isConversation(m, false)).length, 4);
+    assert.equal(result.messages.length, 8);
+    assert.equal(counts.at(-1), 4);
 });

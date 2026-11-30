@@ -186,6 +186,14 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                             hideBorder
                         />
                         <FormSwitch
+                            title="Include bot messages"
+                            description="Bot and webhook messages are left out unless this is on (bots in the user filter are always kept). System messages such as joins and pins are always left out."
+                            value={options.includeBots}
+                            onChange={value => update({ includeBots: value })}
+                            disabled={busy}
+                            hideBorder
+                        />
+                        <FormSwitch
                             title="Save collected messages as TXT"
                             description="Downloads a text file of the collected messages before summarizing."
                             value={options.autoSaveTxt}

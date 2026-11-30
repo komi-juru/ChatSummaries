@@ -7,9 +7,11 @@
 /** The parts of a Discord message this plugin reads. No Discord imports, so this file is unit-testable. */
 export interface ChatMessage {
     id: string;
+    /** Discord message type: 0 = normal message, 19 = reply; everything else is a system message. */
+    type?: number;
     timestamp?: unknown;
     content?: string;
-    author?: { id: string; username?: string; globalName?: string | null; };
+    author?: { id: string; username?: string; globalName?: string | null; bot?: boolean; };
     attachments?: unknown[];
     embeds?: unknown[];
     sticker_items?: unknown[];
@@ -46,6 +48,18 @@ export function getMessageTime(message: ChatMessage): number {
     if (typeof timestamp.toDate === "function") return timestamp.toDate().getTime();
     if (typeof timestamp === "object" && typeof timestamp.valueOf === "function" && typeof timestamp.valueOf() === "number") return timestamp.valueOf();
     return new Date(timestamp).getTime() || 0;
+}
+
+const CONVERSATION_TYPES = new Set([0, 19]);
+
+/**
+ * Whether a message is part of the conversation: never system messages (joins, pins, boosts, thread notices),
+ * and bot or webhook messages only when wanted. Users picked in the user filter always count, even bots.
+ */
+export function isConversation(message: ChatMessage, includeBots: boolean, authorIds: ReadonlySet<string> = new Set()): boolean {
+    if (message.type != null && !CONVERSATION_TYPES.has(message.type)) return false;
+    if (!message.author?.bot) return true;
+    return includeBots || authorIds.has(message.author.id);
 }
 
 /** Messages at or after the cutoff (0 = no cutoff), oldest first, optionally limited to some authors. */

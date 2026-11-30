@@ -55,6 +55,8 @@ export interface CollectOptions {
     idleTicks?: number;
     /** Stop once this many messages are collected (message-count mode). */
     targetCount?: number;
+    /** Which messages count toward `targetCount` (e.g. not bots); all of them by default. */
+    countsToward?(message: ChatMessage): boolean;
 }
 
 const MISSING_SCROLLER_TICKS = 3;
@@ -64,7 +66,9 @@ const MAX_RENDER_WAIT_TICKS = 15;
 export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
     // One screen every 0.4s. At the top, 40 steps without anything new (about 16s) end collection.
     const { onProgress, signal, intervalMs = 400, maxDurationMs = 300_000, idleTicks = 40, targetCount = Infinity } = options;
+    const { countsToward = () => true } = options;
     const collected = new Map<string, ChatMessage>();
+    let counted = 0;
     const startedAt = env.now();
     let idle = 0;
     let missingScroller = 0;
@@ -104,6 +108,7 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
             for (const message of messages) {
                 if (!collected.has(message.id)) {
                     collected.set(message.id, message);
+                    if (countsToward(message)) counted++;
                     added = true;
                 }
             }
@@ -112,10 +117,10 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
             // Only waiting at the top, with nothing loading and the screen drawn, counts toward giving up.
             // Scrolling through loaded messages or waiting for Discord to answer or draw does not.
             idle = added ? 0 : loading || !atTop || !rendered ? idle : idle + 1;
-            onProgress?.(collected.size);
+            onProgress?.(counted);
 
             const reachedCutoff = cutoff > 0 && messages.length > 0 && getMessageTime(messages[0]) < cutoff;
-            if (reachedCutoff || collected.size >= targetCount || hasMoreBefore === false || idle >= idleTicks) {
+            if (reachedCutoff || counted >= targetCount || hasMoreBefore === false || idle >= idleTicks) {
                 return finish({ messages: [...collected.values()], complete: true });
             }
             if (env.now() - startedAt >= maxDurationMs) {
