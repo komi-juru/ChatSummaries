@@ -6,10 +6,9 @@ AI chat summarization for vencord
 
 ## Features
 
-- **Smart Summarization** – Collects the channel's messages from the chosen time range (1–24h) by scrolling the chat, then summarizes them with Gemini AI. Stay in the channel while it collects; you can cancel at any time.
-- **Retry without re-collecting** – If the summary fails, the collected messages are kept so Retry does not scroll through the channel again.
-- **Export & Forwarding** – Export collected chat logs as a `.txt` file, or automatically forward the AI summary to a specific Discord channel via Webhook.
-- **Per-Channel Settings** – Set unique custom prompts and instructions for specific channels.
+- **AI summaries** – Summarize the last 1–24 hours or the last 100–2000 messages with Gemini.
+- **Export & webhook** – Save the log as `.txt` or post the summary to a Discord webhook.
+- **Per-channel prompts** – Custom instructions for each channel.
 
 ---
 
