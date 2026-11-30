@@ -8,7 +8,8 @@ import { Button } from "@components/Button";
 import { Heading as FormTitle } from "@components/Heading";
 import { TextInput, useEffect, useState } from "@webpack/common";
 
-import { settings } from "../index";
+import { generateSummary } from "../core/api";
+import { DEFAULT_MODEL, settings } from "../settings";
 
 export function GeminiModelInput({ setValue }: { setValue: (val: string) => void }) {
     const { apiModel } = settings.use(["apiModel"]);
@@ -28,8 +29,6 @@ export function GeminiModelInput({ setValue }: { setValue: (val: string) => void
     );
 }
 
-import { Summarizer } from "../core/Summarizer";
-
 export function ApiKeyInput({ setValue }: { setValue: (val: string) => void }) {
     const { apiKey, apiModel } = settings.use(["apiKey", "apiModel"]);
     const [show, setShow] = useState(false);
@@ -44,14 +43,15 @@ export function ApiKeyInput({ setValue }: { setValue: (val: string) => void }) {
         setValidating(true);
         setStatus("idle");
         try {
-            await Summarizer.generateSummary(apiModel || "gemini-3.1-flash-lite", apiKey, "test");
+            await generateSummary(apiModel?.trim() || DEFAULT_MODEL, apiKey, "Reply with OK.");
             setStatus("success");
             setErrorMsg("");
-        } catch (e: any) {
+        } catch (e) {
             setStatus("error");
-            setErrorMsg(e.message || "Invalid API Key");
+            setErrorMsg((e as Error)?.message || "Invalid API Key");
+        } finally {
+            setValidating(false);
         }
-        setValidating(false);
     };
 
     return (

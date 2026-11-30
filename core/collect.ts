@@ -1,0 +1,101 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { type ChatMessage, getMessageTime } from "./messages";
+
+/**
+ * Collects history the same way a person would: by scrolling the chat up so Discord loads older messages.
+ * The Discord-facing parts are passed in, so the stopping rules can be tested without Discord.
+ */
+export interface CollectorEnv {
+    /** Messages Discord has loaded for the channel, oldest first. */
+    getLoaded(channelId: string): { messages: ChatMessage[]; hasMoreBefore?: boolean; };
+    getSelectedChannelId(): string | null | undefined;
+    /** Scrolls the visible chat to the top; false when the chat scroller cannot be found. */
+    scrollToTop(): boolean;
+    now(): number;
+}
+
+export type CollectFailure = "cancelled" | "channel_changed" | "no_scroller";
+
+export class CollectError extends Error {
+    constructor(public reason: CollectFailure) {
+        super({
+            cancelled: "Collection cancelled.",
+            channel_changed: "Collection stopped because you switched channels. Stay in the channel until collection finishes.",
+            no_scroller: "Could not find the chat to scroll. Open the channel's chat and try again."
+        }[reason]);
+    }
+}
+
+export interface CollectResult {
+    messages: ChatMessage[];
+    /** False when collection stopped at the time cap before reaching the start of the range. */
+    complete: boolean;
+}
+
+export interface CollectOptions {
+    onProgress?(count: number): void;
+    signal?: AbortSignal;
+    intervalMs?: number;
+    /** Stop after this long even if older messages remain. */
+    maxDurationMs?: number;
+    /** Ticks without new messages before assuming the top of the channel was reached. */
+    idleTicks?: number;
+}
+
+const MISSING_SCROLLER_TICKS = 3;
+
+export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
+    const { onProgress, signal, intervalMs = 500, maxDurationMs = 180_000, idleTicks = 10 } = options;
+    const collected = new Map<string, ChatMessage>();
+    const startedAt = env.now();
+    let idle = 0;
+    let missingScroller = 0;
+
+    return new Promise((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const finish = (result: CollectResult | CollectError) => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
+            if (result instanceof CollectError) reject(result);
+            else resolve(result);
+        };
+        const onAbort = () => finish(new CollectError("cancelled"));
+        if (signal?.aborted) return onAbort();
+        signal?.addEventListener("abort", onAbort);
+
+        const tick = () => {
+            if (env.getSelectedChannelId() !== channelId) return finish(new CollectError("channel_changed"));
+
+            const { messages, hasMoreBefore } = env.getLoaded(channelId);
+            let added = false;
+            for (const message of messages) {
+                if (!collected.has(message.id)) {
+                    collected.set(message.id, message);
+                    added = true;
+                }
+            }
+            idle = added ? 0 : idle + 1;
+            onProgress?.(collected.size);
+
+            const reachedCutoff = cutoff > 0 && messages.length > 0 && getMessageTime(messages[0]) < cutoff;
+            if (reachedCutoff || hasMoreBefore === false || idle >= idleTicks) {
+                return finish({ messages: [...collected.values()], complete: true });
+            }
+            if (env.now() - startedAt >= maxDurationMs) {
+                return finish({ messages: [...collected.values()], complete: false });
+            }
+
+            if (env.scrollToTop()) missingScroller = 0;
+            else if (++missingScroller >= MISSING_SCROLLER_TICKS) return finish(new CollectError("no_scroller"));
+
+            timer = setTimeout(tick, intervalMs);
+        };
+        // The first check runs at once: when enough history is already loaded, nothing is scrolled.
+        tick();
+    });
+}

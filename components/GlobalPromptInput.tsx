@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, TextArea } from "@webpack/common";
-import { Forms } from "./compat";
+import { TextArea } from "@webpack/common";
 
-import { settings } from "../index";
+import { settings } from "../settings";
+import { Forms } from "./compat";
 
 export function GlobalPromptInput() {
     const { customPrompt } = settings.use(["customPrompt"]);

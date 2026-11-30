@@ -6,7 +6,8 @@ AI chat summarization for vencord
 
 ## Features
 
-- **Smart Summarization** – Automatically collects Discord channel messages and summarizes them using Gemini AI.
+- **Smart Summarization** – Collects the channel's messages from the chosen time range (1–24h) by scrolling the chat, then summarizes them with Gemini AI. Stay in the channel while it collects; you can cancel at any time.
+- **Retry without re-collecting** – If the summary fails, the collected messages are kept so Retry does not scroll through the channel again.
 - **Export & Forwarding** – Export collected chat logs as a `.txt` file, or automatically forward the AI summary to a specific Discord channel via Webhook.
 - **Per-Channel Settings** – Set unique custom prompts and instructions for specific channels.
 
@@ -35,7 +36,7 @@ git clone https://github.com/Vendicated/Vencord
 cd Vencord/src
 mkdir userplugins
 cd userplugins
-git clone https://github.com/komi-juru/ChatSummaries.git chatsummaries
+git clone https://github.com/komi-juru/ChatSummaries.git ChatSummaries
 pnpm build
 pnpm inject
 ```
@@ -62,5 +63,11 @@ Configure your API key in the plugin settings.
 
 ## Privacy
 
-This plugin does not collect personal data. However, messages are sent to your chosen AI API; please use caution in channels with sensitive information.
+This plugin does not collect personal data. However, messages are sent to your chosen AI API; please use caution in channels with sensitive information. If a webhook is set, the summary is also posted to that Discord webhook (only Discord webhook URLs are accepted).
+
+## Development
+
+```bash
+node src/userplugins/ChatSummaries/tests/regression.cjs
+```
 > **Disclaimer:** This plugin is not officially supported by Vencord.

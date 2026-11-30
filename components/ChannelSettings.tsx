@@ -4,15 +4,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildStore, React, SearchableSelect, TextArea, TextInput, useStateFromStores } from "@webpack/common";
+
+import { type ChannelConfig, settings } from "../settings";
 import { Button, Forms } from "./compat";
 
-import { settings } from "../index";
-
-interface ChannelConfig {
-    id: string;
-    prompt: string;
-}
+const logger = new Logger("ChatSummaries");
 
 export function ChannelSettings() {
     const channelConfigs: ChannelConfig[] = settings.use(["channelConfigs"]).channelConfigs || [];
@@ -52,7 +50,7 @@ export function ChannelSettings() {
                 }
             }
         } catch (e) {
-            console.error("[AutoSummary] Channel map error:", e);
+            logger.error("Failed to build the channel list", e);
         }
 
         // Sort alphabetically by label
@@ -126,7 +124,7 @@ export function ChannelSettings() {
 
     return (
         <Forms.FormSection>
-            <Forms.FormTitle>Channel Management (Auto-Summary)</Forms.FormTitle>
+            <Forms.FormTitle>Channel Prompts</Forms.FormTitle>
             <Forms.FormText type="description">
                 Search and add channels here, and set a custom summary prompt for each.<br />
                 If you leave the prompt empty, the global prompt will be used.
@@ -206,7 +204,7 @@ export function ChannelSettings() {
             <div>
                 {channelConfigs.length === 0 ? (
                     <Forms.FormText type="description">
-                        No channels added. Auto-summary is currently using the global prompt for all channels.
+                        No channels added. Every channel uses the global prompt.
                     </Forms.FormText>
                 ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "8px" }}>

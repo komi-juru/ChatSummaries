@@ -4,27 +4,59 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React } from "@webpack/common";
+import { useEffect, useState } from "@webpack/common";
 
+import type { ChatMessage } from "./core/messages";
+
+export type Phase = "idle" | "collecting" | "summarizing";
+
+export interface SummaryStatus {
+    phase: Phase;
+    /** Messages collected so far while collecting. */
+    collected: number;
+}
+
+let status: SummaryStatus = { phase: "idle", collected: 0 };
 const listeners = new Set<() => void>();
-let _isSummarizing = false;
 
-export const SummaryState = {
-    get isSummarizing() { return _isSummarizing; },
-    set isSummarizing(v: boolean) {
-        if (_isSummarizing !== v) {
-            _isSummarizing = v;
-            listeners.forEach(l => l());
-        }
-    }
+export function getStatus() {
+    return status;
+}
+
+export function setStatus(next: Partial<SummaryStatus>) {
+    status = { ...status, ...next };
+    listeners.forEach(listener => listener());
+}
+
+export function useSummaryStatus(): SummaryStatus {
+    const [current, setCurrent] = useState(status);
+    useEffect(() => {
+        const listener = () => setCurrent(status);
+        listeners.add(listener);
+        listener();
+        return () => void listeners.delete(listener);
+    }, []);
+    return current;
+}
+
+/** Messages kept after a failed summary so Retry does not have to scroll through the channel again. */
+export interface FailedRun {
+    messages: ChatMessage[];
+    collectedAt: number;
+    rangeHours: number;
+    error: string;
+}
+
+export const failedRuns = new Map<string, FailedRun>();
+
+/** Dashboard choices, kept while Discord is open so reopening the dashboard restores them. */
+export const dashboardOptions = {
+    rangeHours: 24,
+    oneTimePrompt: "",
+    keepFormat: true,
+    autoSaveTxt: false,
+    showAdvanced: false,
+    authorIds: new Set<string>()
 };
 
-export function useIsSummarizing() {
-    const [val, setVal] = React.useState(SummaryState.isSummarizing);
-    React.useEffect(() => {
-        const handler = () => setVal(SummaryState.isSummarizing);
-        listeners.add(handler);
-        return () => { listeners.delete(handler); };
-    }, []);
-    return val;
-}
+export type DashboardOptions = typeof dashboardOptions;
