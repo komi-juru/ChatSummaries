@@ -7,17 +7,25 @@
 import { type ChatMessage, getMessageTime } from "./messages";
 
 /**
- * Collects history the same way a person would: by scrolling the chat up so Discord loads older messages.
+ * Collects history the same way a person would: by scrolling the chat up, a screen at a time, so Discord
+ * renders each part and loads older messages when the top is reached.
  * The Discord-facing parts are passed in, so the stopping rules can be tested without Discord.
  */
 export interface CollectorEnv {
     /** Messages Discord has loaded for the channel, oldest first, and whether it is still fetching older ones. */
     getLoaded(channelId: string): { messages: ChatMessage[]; hasMoreBefore?: boolean; loading?: boolean; };
     getSelectedChannelId(): string | null | undefined;
-    /** Scrolls the visible chat to the top; false when the chat scroller cannot be found. */
-    scrollToTop(): boolean;
+    /**
+     * Scrolls the chat up by about one screen. "moved" when it moved, "top" when it was already at the top
+     * (where Discord loads older messages), "missing" when the chat scroller cannot be found.
+     */
+    scrollUp(): ScrollResult;
+    /** Whether real messages (not blank space or loading placeholders) are shown at the top of the chat. */
+    isRendered?(): boolean;
     now(): number;
 }
+
+export type ScrollResult = "moved" | "top" | "missing";
 
 export type CollectFailure = "cancelled" | "channel_changed" | "no_scroller";
 
@@ -43,22 +51,27 @@ export interface CollectOptions {
     intervalMs?: number;
     /** Stop after this long even if older messages remain. */
     maxDurationMs?: number;
-    /** Ticks without new messages (while Discord is not loading) before assuming the top of the channel was reached. */
+    /** Ticks at the top without new messages (while Discord is not loading) before assuming the channel has no more. */
     idleTicks?: number;
     /** Stop once this many messages are collected (message-count mode). */
     targetCount?: number;
 }
 
 const MISSING_SCROLLER_TICKS = 3;
+/** Give up waiting for the screen after this many steps, so a layout we cannot read never blocks collection. */
+const MAX_RENDER_WAIT_TICKS = 15;
 
 export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
-    // 0.8s per step and 20 idle steps: Discord gets about 16 seconds without new messages before collection ends.
-    const { onProgress, signal, intervalMs = 800, maxDurationMs = 240_000, idleTicks = 20, targetCount = Infinity } = options;
+    // One screen every 0.4s. At the top, 40 steps without anything new (about 16s) end collection.
+    const { onProgress, signal, intervalMs = 400, maxDurationMs = 300_000, idleTicks = 40, targetCount = Infinity } = options;
     const collected = new Map<string, ChatMessage>();
     const startedAt = env.now();
     let idle = 0;
     let missingScroller = 0;
     let wasLoading = false;
+    let atTop = true;
+    let renderWait = 0;
+    let renderTimeouts = 0;
 
     return new Promise((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -83,8 +96,11 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
                     added = true;
                 }
             }
-            // Time spent waiting for Discord to answer is not "nothing new": only idle ticks count toward giving up.
-            idle = added ? 0 : loading ? idle : idle + 1;
+            // If the screen check timed out twice, it cannot read this layout: stop relying on it.
+            const rendered = renderTimeouts >= 2 || (env.isRendered?.() ?? true);
+            // Only waiting at the top, with nothing loading and the screen drawn, counts toward giving up.
+            // Scrolling through loaded messages or waiting for Discord to answer or draw does not.
+            idle = added ? 0 : loading || !atTop || !rendered ? idle : idle + 1;
             onProgress?.(collected.size);
 
             const reachedCutoff = cutoff > 0 && messages.length > 0 && getMessageTime(messages[0]) < cutoff;
@@ -99,9 +115,18 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
             // then one more step so the new messages are rendered and the scroll position has settled.
             const settling = wasLoading && !loading;
             wasLoading = Boolean(loading);
-            if (!loading && !settling) {
-                if (env.scrollToTop()) missingScroller = 0;
-                else if (++missingScroller >= MISSING_SCROLLER_TICKS) return finish(new CollectError("no_scroller"));
+            // Only scroll on once the messages on screen have actually appeared.
+            const waitingForScreen = !rendered && ++renderWait < MAX_RENDER_WAIT_TICKS;
+            if (!rendered && !waitingForScreen) renderTimeouts++;
+            if (!loading && !settling && !waitingForScreen) {
+                renderWait = 0;
+                const scrolled = env.scrollUp();
+                if (scrolled === "missing") {
+                    if (++missingScroller >= MISSING_SCROLLER_TICKS) return finish(new CollectError("no_scroller"));
+                } else {
+                    missingScroller = 0;
+                    atTop = scrolled === "top";
+                }
             }
 
             timer = setTimeout(tick, intervalMs);

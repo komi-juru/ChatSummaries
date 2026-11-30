@@ -70,6 +70,9 @@ function findChatScroller(): HTMLElement | null {
     return Array.from(document.querySelectorAll<HTMLElement>('main [class*="scroller_"]')).find(isScrollable) ?? null;
 }
 
+/** Real message rows (placeholders shown while loading have no message id). */
+const MESSAGE_ROW = 'li[id^="chat-messages-"]';
+
 export const discordCollectorEnv: CollectorEnv = {
     getLoaded(channelId) {
         const loaded = MessageStore.getMessages(channelId);
@@ -80,15 +83,31 @@ export const discordCollectorEnv: CollectorEnv = {
         };
     },
     getSelectedChannelId: () => SelectedChannelStore.getChannelId(),
-    scrollToTop() {
+    scrollUp() {
         const scroller = findChatScroller();
-        if (!scroller) return false;
-        // Setting scrollTop to 0 when it already is 0 changes nothing, so Discord would not load more.
-        // Step down a little first and announce the scroll so Discord always sees the move to the top.
-        if (scroller.scrollTop === 0) scroller.scrollTop = 1;
-        scroller.scrollTop = 0;
+        if (!scroller) return "missing";
+        const atTop = scroller.scrollTop <= 1;
+        if (atTop) {
+            // Setting scrollTop to 0 when it already is 0 changes nothing, so Discord would not load more.
+            // Step down a little first so Discord always sees a move to the top.
+            scroller.scrollTop = 1;
+            scroller.scrollTop = 0;
+        } else {
+            // A screen at a time (with some overlap), like a person scrolling, so every message is rendered on the way.
+            scroller.scrollTop = Math.max(0, scroller.scrollTop - scroller.clientHeight * 0.8);
+        }
         scroller.dispatchEvent(new Event("scroll"));
-        return true;
+        return atTop ? "top" : "moved";
+    },
+    isRendered() {
+        const scroller = findChatScroller();
+        if (!scroller) return true;
+        const view = scroller.getBoundingClientRect();
+        // The upper half of the chat must show at least one real message row.
+        return Array.from(scroller.querySelectorAll(MESSAGE_ROW)).some(row => {
+            const { top, bottom } = row.getBoundingClientRect();
+            return bottom > view.top && top < view.top + view.height / 2;
+        });
     },
     now: () => Date.now()
 };

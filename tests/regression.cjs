@@ -53,11 +53,12 @@ function fakeDiscord({ history, pageSize = 2, channel = "c1", scroller = true })
         scrolls: 0,
         getLoaded: () => ({ messages: loaded, hasMoreBefore: loaded.length < history.length }),
         getSelectedChannelId: () => env.channel,
-        scrollToTop() {
-            if (!scroller) return false;
+        // Each page is one screen tall in this fake, so every scroll reaches the top and loads the next page.
+        scrollUp() {
+            if (!scroller) return "missing";
             env.scrolls++;
             loaded = history.slice(-Math.min(history.length, loaded.length + pageSize));
-            return true;
+            return "top";
         },
         now: () => time,
         advance(ms) { time += ms; }
@@ -102,8 +103,8 @@ test("collection stops when nothing new loads, even without hasMoreBefore", asyn
 test("switching channels stops collection instead of summarizing a partial log", async () => {
     const history = Array.from({ length: 20 }, (_, i) => msg(`m${i}`, NOW - (20 - i) * HOUR));
     const env = fakeDiscord({ history, pageSize: 1 });
-    const scroll = env.scrollToTop;
-    env.scrollToTop = () => { if (env.scrolls === 2) env.channel = "other"; return scroll(); };
+    const scroll = env.scrollUp;
+    env.scrollUp = () => { if (env.scrolls === 2) env.channel = "other"; return scroll(); };
     await assert.rejects(collectByScrolling("c1", NOW - 24 * HOUR, env, fast), error => error instanceof CollectError && error.reason === "channel_changed");
 });
 
@@ -123,8 +124,8 @@ test("a missing chat scroller stops collection with an explanation", async () =>
 test("the time cap returns what was collected and marks it incomplete", async () => {
     const history = Array.from({ length: 100 }, (_, i) => msg(`m${i}`, NOW - (100 - i) * 60_000));
     const env = fakeDiscord({ history, pageSize: 1 });
-    const scroll = env.scrollToTop;
-    env.scrollToTop = () => { env.advance(60_000); return scroll(); };
+    const scroll = env.scrollUp;
+    env.scrollUp = () => { env.advance(60_000); return scroll(); };
     const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, { ...fast, maxDurationMs: 5 * 60_000 });
     assert.equal(result.complete, false);
     assert.ok(result.messages.length > 0 && result.messages.length < 100);
@@ -281,8 +282,8 @@ test("collection waits while Discord is loading instead of scrolling again or gi
     const env = fakeDiscord({ history, pageSize: 2 });
     // Every scroll triggers a slow load: Discord reports loading for 30 ticks before the older page appears.
     let loadingTicks = 0, pending = false;
-    const scroll = env.scrollToTop, getLoaded = env.getLoaded;
-    env.scrollToTop = () => { assert.equal(pending, false, "must not scroll while loading"); pending = true; loadingTicks = 30; return true; };
+    const scroll = env.scrollUp, getLoaded = env.getLoaded;
+    env.scrollUp = () => { assert.equal(pending, false, "must not scroll while loading"); pending = true; loadingTicks = 30; return "top"; };
     env.getLoaded = channel => {
         if (pending && --loadingTicks <= 0) { pending = false; scroll(); env.scrolls--; }
         return { ...getLoaded(channel), loading: pending };
@@ -303,8 +304,8 @@ test("after a load finishes, collection waits one more step before scrolling aga
     const env = fakeDiscord({ history, pageSize: 1 });
     const events = [];
     let loadingTicks = 0;
-    const scroll = env.scrollToTop, getLoaded = env.getLoaded;
-    env.scrollToTop = () => { events.push("scroll"); loadingTicks = 2; return true; };
+    const scroll = env.scrollUp, getLoaded = env.getLoaded;
+    env.scrollUp = () => { events.push("scroll"); loadingTicks = 2; return "top"; };
     env.getLoaded = channel => {
         const loading = loadingTicks > 0;
         if (loading && --loadingTicks === 0) { scroll(); env.scrolls--; }
@@ -316,4 +317,50 @@ test("after a load finishes, collection waits one more step before scrolling aga
     const afterFirstLoad = events.slice(events.indexOf("loading"));
     const firstReady = afterFirstLoad.indexOf("ready");
     assert.equal(afterFirstLoad[firstReady + 1], "ready", `events: ${events.join(",")}`);
+});
+
+test("collection scrolls a screen at a time and only counts idle time at the top", async () => {
+    // Each loaded page is 5 screens tall: 4 "moved" steps through rendered messages, then the top loads the next page.
+    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
+    let loaded = history.slice(-2), screensLeft = 4;
+    const steps = [];
+    const env = {
+        getLoaded: () => ({ messages: loaded, hasMoreBefore: loaded.length < history.length }),
+        getSelectedChannelId: () => "c1",
+        scrollUp() {
+            if (screensLeft > 0) { screensLeft--; steps.push("moved"); return "moved"; }
+            loaded = history.slice(-Math.min(history.length, loaded.length + 2));
+            screensLeft = 4;
+            steps.push("top");
+            return "top";
+        },
+        now: () => NOW
+    };
+    // idleTicks is smaller than the screens per page: moving through a page must not count as idle.
+    const result = await collectByScrolling("c1", 0, env, { ...fast, idleTicks: 3 });
+    assert.equal(result.messages.length, 6);
+    assert.deepEqual(steps.slice(0, 5), ["moved", "moved", "moved", "moved", "top"]);
+});
+
+test("collection waits until messages appear on screen before scrolling further", async () => {
+    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
+    const env = fakeDiscord({ history, pageSize: 2 });
+    // After every scroll the screen stays blank for 3 checks before the messages are drawn.
+    let blankChecks = 0, scrolledWhileBlank = false;
+    const scroll = env.scrollUp;
+    env.scrollUp = () => { if (blankChecks > 0) scrolledWhileBlank = true; blankChecks = 3; return scroll(); };
+    env.isRendered = () => blankChecks-- <= 0;
+    const result = await collectByScrolling("c1", 0, env, { ...fast, idleTicks: 2 });
+    assert.equal(scrolledWhileBlank, false);
+    assert.equal(result.messages.length, 6, "blank screens do not count as the end of the channel");
+});
+
+test("a screen that never looks drawn does not block collection forever", async () => {
+    const history = Array.from({ length: 4 }, (_, i) => msg(`m${i}`, NOW - (4 - i) * HOUR));
+    const env = fakeDiscord({ history, pageSize: 2 });
+    let checks = 0;
+    env.isRendered = () => { checks++; return false; };
+    const result = await collectByScrolling("c1", 0, env, { ...fast, targetCount: 8, idleTicks: 3 });
+    assert.equal(result.messages.length, 4);
+    assert.ok(checks <= 2 * 15 + 2, `stops checking an unreadable screen (checked ${checks} times)`);
 });
