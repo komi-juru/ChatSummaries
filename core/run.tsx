@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildStore, openModal } from "@webpack/common";
 
 import { showToast, Toasts } from "../components/compat";
@@ -16,6 +17,7 @@ import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent 
 import { type ChatMessage, formatLog, latestMessages, selectMessages } from "./messages";
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments } from "./prompt";
 
+const logger = new Logger("ChatSummaries");
 let collection: AbortController | null = null;
 
 export function openSavedSummary({ summary, messageCount, createdAt }: SavedSummary) {
@@ -72,12 +74,27 @@ function sendToWebhook(channelId: string, summary: string, messageCount: number)
  * Collect → summarize → show. Collection happens with the dashboard open (it can be cancelled there);
  * the dashboard closes once there is something to summarize, and the summary arrives in a new window.
  */
-export async function runSummary(channelId: string, options: DashboardOptions, closeDashboard: () => void) {
+export async function runSummary(channelId: string, options: DashboardOptions, closeDashboard: () => void, { retry: useRetry }: { retry: boolean; }) {
     if (getStatus().phase !== "idle") return;
+    try {
+        await summarize(channelId, options, closeDashboard, useRetry);
+    } catch (error) {
+        // Anything unexpected must never leave the plugin stuck in a busy state.
+        logger.error("Summary run failed", error);
+        showToast(`Summary failed: ${(error as Error)?.message ?? error}`, Toasts.Type.FAILURE);
+    } finally {
+        collection = null;
+        setStatus({ phase: "idle", collected: 0 });
+    }
+}
+
+async function summarize(channelId: string, options: DashboardOptions, closeDashboard: () => void, useRetry: boolean) {
     const { apiKey } = settings.store;
     if (!apiKey) return showToast("Set your Gemini API key in the plugin settings first.", Toasts.Type.FAILURE);
 
-    const retry = failedRuns.get(channelId);
+    // A new collection replaces a failed one; Retry reuses its messages.
+    const retry = useRetry ? failedRuns.get(channelId) : undefined;
+    if (!useRetry) failedRuns.delete(channelId);
     let messages: ChatMessage[];
     let collectedAt: number;
     let mode: CollectMode;
@@ -136,7 +153,5 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
         const reason = (error as Error)?.message ?? String(error);
         failedRuns.set(channelId, { messages, collectedAt, mode, rangeHours, error: reason });
         showToast(`Summary failed: ${reason} Open the dashboard to retry without collecting again.`, Toasts.Type.FAILURE);
-    } finally {
-        setStatus({ phase: "idle", collected: 0 });
     }
 }

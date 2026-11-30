@@ -364,3 +364,11 @@ test("a screen that never looks drawn does not block collection forever", async 
     assert.equal(result.messages.length, 4);
     assert.ok(checks <= 2 * 15 + 2, `stops checking an unreadable screen (checked ${checks} times)`);
 });
+
+test("an error in a later collection step ends collection instead of hanging", async () => {
+    const history = Array.from({ length: 10 }, (_, i) => msg(`m${i}`, NOW - (10 - i) * HOUR));
+    const env = fakeDiscord({ history, pageSize: 1 });
+    const scroll = env.scrollUp;
+    env.scrollUp = () => { if (env.scrolls === 2) throw new Error("layout changed"); return scroll(); };
+    await assert.rejects(collectByScrolling("c1", 0, env, fast), /layout changed/);
+});

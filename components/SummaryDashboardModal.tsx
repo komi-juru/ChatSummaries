@@ -113,18 +113,19 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const mainLabel = !apiKey ? "API Key Required"
         : collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages`
             : busy ? "Summarizing…"
-                : failed ? `Retry Summary (${failed.messages.length} messages)`
-                    : "Summarize";
+                : "Summarize";
 
     return (
         <Modal {...props} title="Summary Dashboard">
             {failed && !busy && (
                 <div style={{ marginBottom: 16, padding: 12, borderRadius: 8, backgroundColor: "var(--background-secondary)" }}>
-                    <Paragraph style={{ color: "var(--text-danger)", marginBottom: 6 }}>Last summary failed: {failed.error}</Paragraph>
-                    <Paragraph style={muted}>
-                        Retry uses the {failed.messages.length} messages already collected.{" "}
-                        <a role="button" onClick={discardFailed} style={{ cursor: "pointer" }}>Collect again instead</a>
-                    </Paragraph>
+                    <Paragraph style={{ color: "var(--text-danger)", marginBottom: 8 }}>Last summary failed: {failed.error}</Paragraph>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <Button size="small" onClick={() => runSummary(channelId, options, props.onClose, { retry: true })} disabled={!apiKey}>
+                            Retry with the {failed.messages.length} collected messages
+                        </Button>
+                        <Button size="small" variant="secondary" onClick={discardFailed}>Dismiss</Button>
+                    </div>
                 </div>
             )}
 
@@ -141,15 +142,15 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                             size="small"
                             variant={options.mode === mode ? "primary" : "secondary"}
                             onClick={() => update({ mode })}
-                            disabled={busy || failed != null}
+                            disabled={busy}
                         >
                             {mode === "time" ? "Time Range" : "Message Count"}
                         </Button>
                     ))}
                 </div>
                 {byCount
-                    ? <StepSlider values={MESSAGE_COUNTS} value={options.messageCount} format={(count, short) => short && count >= 1000 ? `${count / 1000}k` : String(count)} onChange={messageCount => update({ messageCount })} disabled={busy || failed != null} />
-                    : <StepSlider values={TIME_RANGES} value={options.rangeHours} format={hours => `${hours}h`} onChange={rangeHours => update({ rangeHours })} disabled={busy || failed != null} />}
+                    ? <StepSlider values={MESSAGE_COUNTS} value={options.messageCount} format={(count, short) => short && count >= 1000 ? `${count / 1000}k` : String(count)} onChange={messageCount => update({ messageCount })} disabled={busy} />
+                    : <StepSlider values={TIME_RANGES} value={options.rangeHours} format={hours => `${hours}h`} onChange={rangeHours => update({ rangeHours })} disabled={busy} />}
             </Section>
 
             <Divider style={{ marginBottom: 16 }} />
@@ -205,14 +206,14 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                                             event.preventDefault();
                                             addUser();
                                         }}
-                                        disabled={busy || failed != null}
+                                        disabled={busy}
                                     />
                                 </div>
-                                <Button onClick={addUser} disabled={busy || failed != null || !USER_ID.test(userIdInput.trim())}>Add</Button>
+                                <Button onClick={addUser} disabled={busy || !USER_ID.test(userIdInput.trim())}>Add</Button>
                             </div>
                             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                                 {[...options.authorIds].map(id => (
-                                    <Button key={id} size="small" variant="secondary" disabled={busy || failed != null} onClick={() => removeUser(id)}>
+                                    <Button key={id} size="small" variant="secondary" disabled={busy} onClick={() => removeUser(id)}>
                                         {displayNameForUserId(channelId, id)} ✕
                                     </Button>
                                 ))}
@@ -227,7 +228,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
                 <Button
                     style={{ flex: 1 }}
-                    onClick={() => runSummary(channelId, options, props.onClose)}
+                    onClick={() => runSummary(channelId, options, props.onClose, { retry: false })}
                     disabled={busy || !apiKey}
                 >
                     {mainLabel}

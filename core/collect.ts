@@ -86,6 +86,17 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
         signal?.addEventListener("abort", onAbort);
 
         const tick = () => {
+            try {
+                step();
+            } catch (error) {
+                // An error in a later step would otherwise leave the promise pending forever.
+                clearTimeout(timer);
+                signal?.removeEventListener("abort", onAbort);
+                reject(error);
+            }
+        };
+
+        const step = () => {
             if (env.getSelectedChannelId() !== channelId) return finish(new CollectError("channel_changed"));
 
             const { messages, hasMoreBefore, loading } = env.getLoaded(channelId);
