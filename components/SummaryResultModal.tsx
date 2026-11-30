@@ -23,7 +23,7 @@ const topicStyle = {
     fontWeight: 700
 } as const;
 
-const lineStyle = { fontSize: 14, lineHeight: 1.5, color: "var(--text-normal)" } as const;
+const lineStyle = { fontSize: 14, lineHeight: 1.5, color: "var(--text-default)" } as const;
 
 const segmentStyle = {
     fontSize: 15,
@@ -44,7 +44,7 @@ function renderSummary(summary: string): ReactNode[] {
                     ...segmentStyle,
                     marginTop: first ? 0 : 28,
                     paddingTop: first ? 0 : 20,
-                    borderTop: first ? "none" : "1px solid var(--background-modifier-accent)"
+                    borderTop: first ? "none" : "1px solid var(--border-subtle)"
                 }}>
                     {line}
                 </div>
