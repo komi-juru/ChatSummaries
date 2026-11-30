@@ -64,10 +64,4 @@ Configure your API key in the plugin settings.
 ## Privacy
 
 This plugin does not collect personal data. However, messages are sent to your chosen AI API; please use caution in channels with sensitive information. If a webhook is set, the summary is also posted to that Discord webhook (only Discord webhook URLs are accepted).
-
-## Development
-
-```bash
-node src/userplugins/ChatSummaries/tests/regression.cjs
-```
 > **Disclaimer:** This plugin is not officially supported by Vencord.
