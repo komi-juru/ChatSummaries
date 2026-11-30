@@ -10,12 +10,11 @@ import type { NativeResponse } from "../native";
 
 type Native = PluginNative<typeof import("../native")>;
 
-// Native helpers are registered under the plugin's folder name, which differs by install (e.g. "chatsummaries").
+// Native helpers are keyed by the plugin name in definePlugin.
 function native(): Native {
-    const helpers = VencordNative.pluginHelpers as Record<string, Native | undefined>;
-    const match = helpers.ChatSummaries ?? Object.entries(helpers).find(([name]) => name.toLowerCase() === "chatsummaries")?.[1];
-    if (!match) throw new Error("ChatSummaries native helpers are missing. Rebuild Vencord and restart Discord.");
-    return match;
+    const helpers = VencordNative.pluginHelpers.ChatSummaries as Native | undefined;
+    if (!helpers) throw new Error("ChatSummaries native helpers are missing. Rebuild Vencord and restart Discord.");
+    return helpers;
 }
 
 export class GeminiError extends Error {

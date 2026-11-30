@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import ErrorBoundary from "@components/ErrorBoundary";
 import definePlugin from "@utils/types";
 import { findComponentByCodeLazy } from "@webpack";
 import { openModal, SelectedChannelStore, useStateFromStores } from "@webpack/common";
@@ -16,7 +17,7 @@ import { useSummaryStatus } from "./store";
 
 const HeaderBarIcon = findComponentByCodeLazy(".HEADER_BAR_BADGE_BOTTOM,", 'position:"bottom"');
 
-function SummaryHeaderButton() {
+const SummaryHeaderButton = ErrorBoundary.wrap(function SummaryHeaderButton() {
     const channelId = useStateFromStores([SelectedChannelStore], () => SelectedChannelStore.getChannelId());
     const { phase } = useSummaryStatus();
     const busy = phase !== "idle";
@@ -33,7 +34,7 @@ function SummaryHeaderButton() {
             icon={busy ? HourglassIcon : SummaryIcon}
         />
     );
-}
+}, { noop: true });
 
 export default definePlugin({
     name: "ChatSummaries",
@@ -45,7 +46,7 @@ export default definePlugin({
         {
             find: '?"BACK_FORWARD_NAVIGATION":',
             replacement: {
-                match: /(trailing:.{0,150}?\{children:\[)/,
+                match: /(trailing:.{0,50}?\i\.Fragment,\{children:\[)/,
                 replace: "$1$self.renderSummaryButton(),"
             }
         }
