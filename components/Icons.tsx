@@ -6,7 +6,8 @@
 
 import type { SVGProps } from "react";
 
-import { cl } from "../styles";
+import { cl } from "./ui";
+
 
 export function SummaryIcon(props: SVGProps<SVGSVGElement>) {
     return (

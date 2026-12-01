@@ -26,3 +26,22 @@
 .vc-chatsummaries-line { margin-bottom: 6px; font-size: 14px; line-height: 1.5; color: var(--text-default); }
 .vc-chatsummaries-bullet { display: flex; gap: 8px; margin-bottom: 4px; }
 .vc-chatsummaries-bullet-dot { flex-shrink: 0; color: var(--text-muted); }
+
+/* Settings and dashboard building blocks (components/ui.tsx) */
+.vc-chatsummaries-section { margin-bottom: 20px; }
+.vc-chatsummaries-section-title { margin-bottom: 4px; }
+.vc-chatsummaries-section-description { margin-bottom: 8px; color: var(--text-muted); }
+.vc-chatsummaries-label { margin: 12px 0 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+.vc-chatsummaries-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vc-chatsummaries-grow { flex: 1 1 180px; min-width: 0; }
+.vc-chatsummaries-stack { display: flex; flex-direction: column; gap: 8px; }
+.vc-chatsummaries-error { margin-top: 8px; color: var(--text-feedback-critical); }
+.vc-chatsummaries-success { margin-top: 8px; color: var(--status-positive); }
+.vc-chatsummaries-muted { color: var(--text-muted); }
+.vc-chatsummaries-switch { margin-bottom: 16px; }
+.vc-chatsummaries-expandable { margin-bottom: 8px; color: var(--text-default); }
+.vc-chatsummaries-expandable-header { display: flex; align-items: center; gap: 8px; margin: 4px; padding: 0.75em 1em; border-radius: var(--radius-xs); cursor: pointer; }
+.vc-chatsummaries-expandable[data-expanded="true"] > .vc-chatsummaries-expandable-header { background: var(--card-secondary-bg); }
+.vc-chatsummaries-expandable-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vc-chatsummaries-expandable-icon { flex-shrink: 0; }
+.vc-chatsummaries-expandable-content { padding: 0.5em 1em 1em; }

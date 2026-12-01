@@ -6,7 +6,7 @@
 
 import { IpcMainInvokeEvent } from "electron";
 
-const GEMINI_TIMEOUT_MS = 120_000;
+const GEMINI_TIMEOUT_MS = 120_000; // also used for the other AI providers
 const WEBHOOK_TIMEOUT_MS = 30_000;
 const WEBHOOK_URL = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+(?:\?\S*)?$/;
 
@@ -28,6 +28,37 @@ export async function geminiGenerate(_: IpcMainInvokeEvent, model: string, apiKe
             // The key goes in a header so it never appears in URLs or request logs.
             headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
             body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+            signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS)
+        });
+        const text = await res.text();
+        let data: any = null;
+        try { data = JSON.parse(text); } catch { /* non-JSON error page */ }
+        return { ok: res.ok, status: res.status, data, error: data ? undefined : text.slice(0, 200) };
+    } catch (e) {
+        return { ok: false, status: 0, error: describeFailure(e, GEMINI_TIMEOUT_MS) };
+    }
+}
+
+/** Chat Completions endpoints are user configurable, so only plain HTTPS URLs without credentials are accepted. */
+function chatEndpoint(value: unknown): string | null {
+    if (typeof value !== "string" || value.length > 2048) return null;
+    try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+export async function chatGenerate(_: IpcMainInvokeEvent, endpoint: string, apiKey: string, payload: string): Promise<NativeResponse> {
+    const url = chatEndpoint(endpoint);
+    if (!url) return { ok: false, status: 0, error: "API endpoint must be an https:// URL" };
+    if (typeof apiKey !== "string" || !apiKey || typeof payload !== "string") return { ok: false, status: 0, error: "Invalid request" };
+    try {
+        const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+            body: payload,
             signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS)
         });
         const text = await res.text();

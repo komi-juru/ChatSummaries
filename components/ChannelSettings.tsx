@@ -10,7 +10,7 @@ import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildStore, SearchableSelect, TextArea, useStateFromStores } from "@webpack/common";
 
 import { type ChannelConfig, settings } from "../settings";
-import { cl, Expandable, FieldLabel, Section } from "../shared/ui";
+import { cl, Expandable, FieldLabel, Section } from "./ui";
 
 const logger = new Logger("ChatSummaries");
 

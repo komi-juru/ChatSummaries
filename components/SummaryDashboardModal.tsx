@@ -15,11 +15,11 @@ import { Modal, Slider, TextArea, TextInput, useEffect, useState } from "@webpac
 
 import { displayNameForUserId } from "../core/discord";
 import { MESSAGE_COUNTS, TIME_RANGES } from "../core/prompt";
+import { PROVIDER_NAMES, providerConfig, selectedProvider } from "../core/providers";
 import { cancelCollection, openSavedSummary, runSummary } from "../core/run";
 import { settings } from "../settings";
-import { ChoiceButtons, cl as shared, Expandable, Section, toast } from "../shared/ui";
 import { type DashboardOptions, dashboardOptions, failedRuns, getStatus, lastSummaries, useSummaryStatus } from "../store";
-import { cl } from "../styles";
+import { ChoiceButtons, cl, Expandable, Section, toast } from "./ui";
 
 const USER_ID = /^\d{17,20}$/;
 
@@ -67,7 +67,9 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const { phase, collected } = useSummaryStatus();
     const [userIdInput, setUserIdInput] = useState("");
     const [, rerender] = useState(0);
-    const { apiKey } = settings.use(["apiKey"]);
+    settings.use(["summaryEngine", "apiKey", "deepseekApiKey", "openaiApiKey"]);
+    const engine = selectedProvider();
+    const { apiKey } = providerConfig(engine);
 
     const busy = phase !== "idle";
     const byCount = options.mode === "count";
@@ -99,7 +101,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
         rerender(n => n + 1);
     };
 
-    const mainLabel = !apiKey ? "API Key Required"
+    const mainLabel = !apiKey ? `${PROVIDER_NAMES[engine]} API Key Required`
         : collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages`
             : busy ? "Summarizing…"
                 : "Summarize";
@@ -109,7 +111,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
             {failed && !busy && (
                 <Card variant="danger" defaultPadding className={cl("failed")}>
                     <Paragraph className={cl("failed-text")}>Last summary failed: {failed.error}</Paragraph>
-                    <div className={shared("row")}>
+                    <div className={cl("row")}>
                         <Button size="small" onClick={() => runSummary(channelId, options, props.onClose, { retry: true })} disabled={!apiKey}>
                             Retry with the {failed.messages.length} collected messages
                         </Button>
@@ -153,7 +155,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     />
                 </Section>
 
-                <div className={shared("switch")}>
+                <div className={cl("switch")}>
                     <FormSwitch
                         title="Keep Original Formatting (Recommended)"
                         description="If disabled, the AI ignores the standard summary structure and follows only your prompt."
@@ -163,7 +165,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                         hideBorder
                     />
                 </div>
-                <div className={shared("switch")}>
+                <div className={cl("switch")}>
                     <FormSwitch
                         title="Include bot messages"
                         description="Bot and webhook messages are left out unless this is on (bots in the user filter are always kept). System messages such as joins and pins are always left out."
@@ -173,7 +175,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                         hideBorder
                     />
                 </div>
-                <div className={shared("switch")}>
+                <div className={cl("switch")}>
                     <FormSwitch
                         title="Save collected messages as TXT"
                         description="Downloads a text file of the collected messages before summarizing."
@@ -185,8 +187,8 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                 </div>
 
                 <Section title="Filter by User" description="Only summarize messages from these users. Paste a user ID and press Enter or Add.">
-                    <div className={shared("row")}>
-                        <div className={shared("grow")}>
+                    <div className={cl("row")}>
+                        <div className={cl("grow")}>
                             <TextInput
                                 placeholder="User ID"
                                 value={userIdInput}
@@ -202,7 +204,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                         <Button size="small" onClick={addUser} disabled={busy || !USER_ID.test(userIdInput.trim())}>Add</Button>
                     </div>
                     {options.authorIds.size > 0 && (
-                        <div className={classes(shared("row"), cl("users"))}>
+                        <div className={classes(cl("row"), cl("users"))}>
                             {[...options.authorIds].map(id => (
                                 <Button key={id} size="small" variant="secondary" disabled={busy} onClick={() => removeUser(id)}>
                                     {displayNameForUserId(channelId, id)} ✕
@@ -217,7 +219,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
 
             <div className={cl("actions")}>
                 <Button
-                    className={shared("grow")}
+                    className={cl("grow")}
                     onClick={() => runSummary(channelId, options, props.onClose, { retry: false })}
                     disabled={busy || !apiKey}
                 >
@@ -230,7 +232,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     </Button>
                 )}
             </div>
-            {collecting && <Paragraph className={shared("muted")}>Stay in this channel until collection finishes.</Paragraph>}
+            {collecting && <Paragraph className={cl("muted")}>Stay in this channel until collection finishes.</Paragraph>}
         </Modal>
     );
 }

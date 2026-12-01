@@ -8,14 +8,15 @@ import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildStore, openModal } from "@webpack/common";
 
 import { SummaryResultModal } from "../components/SummaryResultModal";
-import { DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
-import { toast } from "../shared/ui";
+import { toast } from "../components/ui";
+import { getPromptForChannel, settings } from "../settings";
 import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSummaries, type SavedSummary, setStatus } from "../store";
-import { generateSummary, postWebhook } from "./api";
+import { generateSummary, postWebhook, requestFor } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
 import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
 import { type ChatMessage, formatLog, isConversation, latestMessages, selectMessages } from "./messages";
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments, wholeSpan } from "./prompt";
+import { PROVIDER_NAMES, selectedProvider } from "./providers";
 
 const logger = new Logger("ChatSummaries");
 let collection: AbortController | null = null;
@@ -90,8 +91,8 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
 }
 
 async function summarize(channelId: string, options: DashboardOptions, closeDashboard: () => void, useRetry: boolean) {
-    const { apiKey } = settings.store;
-    if (!apiKey) return toast("Set your Gemini API key in the plugin settings first.", "critical");
+    const request = requestFor(selectedProvider());
+    if (!request.apiKey) return toast(`Set your ${PROVIDER_NAMES[request.provider]} API key in the plugin settings first.`, "critical");
 
     // A new collection replaces a failed one; Retry reuses its messages.
     const retry = useRetry ? failedRuns.get(channelId) : undefined;
@@ -146,7 +147,7 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             format: options.format,
             chatLog: chatLog.text
         });
-        const summary = await generateSummary(settings.store.apiModel?.trim() || DEFAULT_MODEL, apiKey, prompt);
+        const summary = await generateSummary(request, prompt);
 
         failedRuns.delete(channelId);
         const saved = { summary, messageCount: chatLog.messageCount, createdAt: Date.now() };

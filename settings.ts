@@ -7,12 +7,11 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { ApiKeyInput, GeminiModelInput } from "./components/ApiKeyInput";
+import { ApiKeysManager } from "./components/ApiKeyInput";
 import { ChannelSettings } from "./components/ChannelSettings";
 import { GlobalPromptInput } from "./components/GlobalPromptInput";
-import { PluginLinks } from "./shared/PluginLinks";
+import { PluginLinks } from "./components/PluginLinks";
 
-export const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 
 export interface ChannelConfig {
     id: string;
@@ -26,17 +25,28 @@ export const settings = definePluginSettings({
         type: OptionType.COMPONENT,
         component: () => PluginLinks({ pluginName: "ChatSummaries", repo: "https://github.com/komi-juru/chatsummaries" })
     },
-    apiKey: {
-        type: OptionType.COMPONENT,
-        description: "Gemini API Key",
-        default: "",
-        component: props => ApiKeyInput(props)
+    summaryEngine: {
+        type: OptionType.SELECT,
+        description: "AI used to write summaries.",
+        options: [
+            { label: "Gemini", value: "gemini", default: true },
+            { label: "DeepSeek", value: "deepseek" },
+            { label: "OpenAI", value: "openai" }
+        ]
     },
-    apiModel: {
+    ui_apiKeys: {
         type: OptionType.COMPONENT,
-        default: DEFAULT_MODEL,
-        component: props => GeminiModelInput(props)
+        component: () => ApiKeysManager({})
     },
+    // Gemini keeps the setting names older versions used, so saved keys keep working.
+    apiKey: { type: OptionType.CUSTOM, default: "" },
+    apiModel: { type: OptionType.CUSTOM, default: "" },
+    deepseekApiKey: { type: OptionType.CUSTOM, default: "" },
+    deepseekModel: { type: OptionType.CUSTOM, default: "" },
+    deepseekBaseUrl: { type: OptionType.CUSTOM, default: "" },
+    openaiApiKey: { type: OptionType.CUSTOM, default: "" },
+    openaiModel: { type: OptionType.CUSTOM, default: "" },
+    openaiBaseUrl: { type: OptionType.CUSTOM, default: "" },
     webhookUrl: {
         type: OptionType.STRING,
         description: "Discord Webhook URL (optional: summaries are also posted here)",

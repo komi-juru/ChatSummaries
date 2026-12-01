@@ -11,8 +11,8 @@ import { openModal, SelectedChannelStore, useStateFromStores } from "@webpack/co
 
 import { HourglassIcon, SummaryIcon } from "./components/Icons";
 import { SummaryDashboardModal } from "./components/SummaryDashboardModal";
+import { toast } from "./components/ui";
 import { settings } from "./settings";
-import { toast } from "./shared/ui";
 import { useSummaryStatus } from "./store";
 
 const HeaderBarIcon = findComponentByCodeLazy(".HEADER_BAR_BADGE_BOTTOM,", 'position:"bottom"');

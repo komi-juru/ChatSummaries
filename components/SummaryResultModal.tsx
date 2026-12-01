@@ -11,8 +11,7 @@ import { Modal, Parser } from "@webpack/common";
 import type { ReactNode } from "react";
 
 import { isSegmentHeader, parseTopic } from "../core/prompt";
-import { toast } from "../shared/ui";
-import { cl } from "../styles";
+import { cl, toast } from "./ui";
 
 /** Each 🕒 segment gets its own block, separated by space and a divider. */
 function renderSummary(summary: string): ReactNode[] {

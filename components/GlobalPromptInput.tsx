@@ -7,7 +7,7 @@
 import { TextArea } from "@webpack/common";
 
 import { settings } from "../settings";
-import { Section } from "../shared/ui";
+import { Section } from "./ui";
 
 export function GlobalPromptInput() {
     const { customPrompt } = settings.use(["customPrompt"]);
