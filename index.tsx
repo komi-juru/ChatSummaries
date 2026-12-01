@@ -23,14 +23,14 @@ const SummaryHeaderButton = ErrorBoundary.wrap(function SummaryHeaderButton() {
     const busy = phase !== "idle";
 
     const open = () => {
-        if (busy) return toast(phase === "collecting" ? "Collecting messages. Please wait..." : "Generating a summary. Please wait...");
+        if (busy) return toast(phase === "collecting" ? "Collecting messages. Please wait…" : "Generating a summary. Please wait…");
         if (channelId) openModal(props => <SummaryDashboardModal {...props} channelId={channelId} />);
     };
 
     return (
         <HeaderBarIcon
             onClick={open}
-            tooltip={phase === "collecting" ? "Collecting messages..." : busy ? "Generating summary..." : "Summarize"}
+            tooltip={phase === "collecting" ? "Collecting messages…" : busy ? "Generating summary…" : "Summarize"}
             icon={busy ? HourglassIcon : SummaryIcon}
         />
     );

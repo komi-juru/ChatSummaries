@@ -4,8 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Button } from "@components/Button";
-import { Paragraph } from "@components/Paragraph";
 import type { RenderModalProps } from "@vencord/discord-types";
 import { Modal, Parser } from "@webpack/common";
 import type { ReactNode } from "react";
@@ -56,14 +54,18 @@ export function SummaryResultModal({ channelId, summary, messageCount, createdAt
     };
 
     return (
-        <Modal {...props} title="Summary Result">
-            <Paragraph className={cl("result-meta")}>
-                Summarized from {messageCount} messages at {new Date(createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
-            </Paragraph>
+        <Modal
+            {...props}
+            title="Summary Result"
+            subtitle={`Summarized from ${messageCount} messages at ${new Date(createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}
+            actions={[
+                { text: "Copy to Clipboard", variant: "secondary", onClick: copy },
+                { text: "Close", variant: "primary", onClick: props.onClose }
+            ]}
+        >
             <div className={cl("result")}>
                 {renderSummary(summary, channelId)}
             </div>
-            <Button variant="secondary" onClick={copy}>Copy to Clipboard</Button>
         </Modal>
     );
 }

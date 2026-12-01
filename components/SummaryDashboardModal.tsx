@@ -5,12 +5,9 @@
  */
 
 import { Button } from "@components/Button";
-import { Card } from "@components/Card";
-import { Divider } from "@components/Divider";
 import { FormSwitch } from "@components/FormSwitch";
-import { Paragraph } from "@components/Paragraph";
 import { classes } from "@utils/misc";
-import type { RenderModalProps } from "@vencord/discord-types";
+import type { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { Modal, Slider, TextArea, TextInput, useEffect, useState } from "@webpack/common";
 
 import { displayNameForUserId } from "../core/discord";
@@ -66,7 +63,6 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const [options, update] = useDashboardOptions();
     const { phase, collected } = useSummaryStatus();
     const [userIdInput, setUserIdInput] = useState("");
-    const [, rerender] = useState(0);
     settings.use(["summaryEngine", "apiKey", "deepseekApiKey", "openaiApiKey"]);
     const engine = selectedProvider();
     const { apiKey } = providerConfig(engine);
@@ -96,30 +92,25 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
         update({ authorIds });
     };
 
-    const discardFailed = () => {
-        failedRuns.delete(channelId);
-        rerender(n => n + 1);
-    };
+    const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const actions: ModalAction[] = [];
+    if (!busy && lastSummary) actions.push({ text: `View Last Summary (${time(lastSummary.createdAt)})`, variant: "secondary", onClick: () => openSavedSummary(lastSummary) });
+    if (failed && !busy) actions.push({ text: `Retry (${failed.messages.length} messages)`, variant: "secondary", disabled: !apiKey, onClick: () => runSummary(channelId, options, props.onClose, { retry: true }) });
+    if (collecting) actions.push({ text: "Cancel", variant: "secondary", onClick: cancelCollection });
+    actions.push({ text: "Summarize", variant: "primary", loading: busy, disabled: busy || !apiKey, onClick: () => runSummary(channelId, options, props.onClose, { retry: false }) });
 
-    const mainLabel = !apiKey ? `${PROVIDER_NAMES[engine]} API Key Required`
-        : collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages`
-            : busy ? "Summarizing…"
-                : "Summarize";
+    const notice = !apiKey ? `Set your ${PROVIDER_NAMES[engine]} API key in the plugin settings to summarize.`
+        : failed && !busy ? `Last summary failed: ${failed.error}`
+            : null;
 
     return (
-        <Modal {...props} title="Summary Dashboard">
-            {failed && !busy && (
-                <Card variant="danger" defaultPadding className={cl("failed")}>
-                    <Paragraph className={cl("failed-text")}>Last summary failed: {failed.error}</Paragraph>
-                    <div className={cl("row")}>
-                        <Button size="small" onClick={() => runSummary(channelId, options, props.onClose, { retry: true })} disabled={!apiKey}>
-                            Retry with the {failed.messages.length} collected messages
-                        </Button>
-                        <Button size="small" variant="secondary" onClick={discardFailed}>Dismiss</Button>
-                    </div>
-                </Card>
-            )}
-
+        <Modal
+            {...props}
+            title="Summary Dashboard"
+            subtitle={collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages. Stay in this channel until it finishes.` : undefined}
+            notice={notice ? { message: notice, type: "critical" } : undefined}
+            actions={actions}
+        >
             <Section
                 title="Collect"
                 description={byCount
@@ -215,24 +206,6 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                 </Section>
             </Expandable>
 
-            <Divider className={cl("divider")} />
-
-            <div className={cl("actions")}>
-                <Button
-                    className={cl("grow")}
-                    onClick={() => runSummary(channelId, options, props.onClose, { retry: false })}
-                    disabled={busy || !apiKey}
-                >
-                    {mainLabel}
-                </Button>
-                {collecting && <Button variant="dangerSecondary" onClick={cancelCollection}>Cancel</Button>}
-                {!busy && lastSummary && (
-                    <Button variant="secondary" onClick={() => openSavedSummary(lastSummary)}>
-                        View Last Summary ({new Date(lastSummary.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})
-                    </Button>
-                )}
-            </div>
-            {collecting && <Paragraph className={cl("muted")}>Stay in this channel until collection finishes.</Paragraph>}
         </Modal>
     );
 }
