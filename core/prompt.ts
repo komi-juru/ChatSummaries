@@ -148,7 +148,7 @@ One-line overview of the whole conversation.
 
 Rules:
 - No introduction, closing remarks, horizontal rules (---) or time headers (🕒).
-- Up to 8 topics, most important first. Merge everything said about one topic into one block, even if it came up at different times.
+- Up to 8 topics, in the order they first came up: the oldest topic first, the most recent last. Merge everything said about one topic into one block, even if it came up again later.
 - Say who made important statements or decisions.
 - Skip small talk, greetings and filler.`);
     } else if (!freeForm) {
@@ -187,7 +187,7 @@ Rules:
     sections.push(freeForm
         ? `Now write the output in ${language}, following the INSTRUCTIONS above.`
         : format === "topics"
-            ? `Now write the summary in ${language}, grouped by topic as in the FORMAT above.`
+            ? `Now write the summary in ${language}, grouped by topic as in the FORMAT above, oldest topic first.`
             : `Now write the summary in ${language}, using the FORMAT above for every 🕒 segment.`);
 
     return sections.join("\n\n");
