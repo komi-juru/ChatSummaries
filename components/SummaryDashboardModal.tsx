@@ -198,30 +198,36 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                             />
                         </Section>
 
-                        <FormSwitch
-                            title="Keep Original Formatting (Recommended)"
-                            description="If disabled, the AI ignores the standard summary structure and follows only your prompt."
-                            value={options.keepFormat}
-                            onChange={value => update({ keepFormat: value })}
-                            disabled={busy}
-                            hideBorder
-                        />
-                        <FormSwitch
-                            title="Include bot messages"
-                            description="Bot and webhook messages are left out unless this is on (bots in the user filter are always kept). System messages such as joins and pins are always left out."
-                            value={options.includeBots}
-                            onChange={value => update({ includeBots: value })}
-                            disabled={busy}
-                            hideBorder
-                        />
-                        <FormSwitch
-                            title="Save collected messages as TXT"
-                            description="Downloads a text file of the collected messages before summarizing."
-                            value={options.autoSaveTxt}
-                            onChange={value => update({ autoSaveTxt: value })}
-                            disabled={busy}
-                            hideBorder
-                        />
+                        <div style={{ marginBottom: 20 }}>
+                            <FormSwitch
+                                title="Keep Original Formatting (Recommended)"
+                                description="If disabled, the AI ignores the standard summary structure and follows only your prompt."
+                                value={options.keepFormat}
+                                onChange={value => update({ keepFormat: value })}
+                                disabled={busy}
+                                hideBorder
+                            />
+                        </div>
+                        <div style={{ marginBottom: 20 }}>
+                            <FormSwitch
+                                title="Include bot messages"
+                                description="Bot and webhook messages are left out unless this is on (bots in the user filter are always kept). System messages such as joins and pins are always left out."
+                                value={options.includeBots}
+                                onChange={value => update({ includeBots: value })}
+                                disabled={busy}
+                                hideBorder
+                            />
+                        </div>
+                        <div style={{ marginBottom: 20 }}>
+                            <FormSwitch
+                                title="Save collected messages as TXT"
+                                description="Downloads a text file of the collected messages before summarizing."
+                                value={options.autoSaveTxt}
+                                onChange={value => update({ autoSaveTxt: value })}
+                                disabled={busy}
+                                hideBorder
+                            />
+                        </div>
 
                         <Section title="Filter by User" description="Only summarize messages from these users. Paste a user ID and press Enter or Add.">
                             <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
