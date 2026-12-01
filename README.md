@@ -7,6 +7,7 @@ AI chat summarization for vencord
 ## Features
 
 - **AI summaries** – Summarize the last 1–24 hours or the last 100–2000 messages with Gemini.
+- **Two formats** – By time segment, or the whole conversation grouped by topic.
 - **Export & webhook** – Save the log as `.txt` or post the summary to a Discord webhook.
 - **Per-channel prompts** – Custom instructions for each channel.
 

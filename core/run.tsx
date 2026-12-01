@@ -15,7 +15,7 @@ import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
 import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
 import { type ChatMessage, formatLog, isConversation, latestMessages, selectMessages } from "./messages";
-import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments } from "./prompt";
+import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments, wholeSpan } from "./prompt";
 
 const logger = new Logger("ChatSummaries");
 let collection: AbortController | null = null;
@@ -135,13 +135,15 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
     if (!retry) setTimeout(returnToPresent, 150);
 
     try {
-        const segments = mode === "count" ? splitBySpan(messages) : splitIntoSegments(messages, rangeHours, collectedAt);
+        const segments = options.format === "topics" ? wholeSpan(messages)
+            : mode === "count" ? splitBySpan(messages) : splitIntoSegments(messages, rangeHours, collectedAt);
         const chatLog = buildChatLog(segments, makeLogContext(channelId));
         const prompt = buildPrompt({
             language: languageName(getDiscordLocale()),
             customPrompt: getPromptForChannel(channelId),
             oneTimePrompt: options.oneTimePrompt,
             keepFormat: options.keepFormat,
+            format: options.format,
             chatLog: chatLog.text
         });
         const summary = await generateSummary(settings.store.apiModel?.trim() || DEFAULT_MODEL, apiKey, prompt);

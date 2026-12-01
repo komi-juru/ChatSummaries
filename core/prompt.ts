@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import type { SummaryFormat } from "../store";
 import { type ChatMessage, describeForSummary, getMessageTime, type LogContext } from "./messages";
 
 export const TIME_RANGES = [1, 3, 6, 12, 24] as const;
@@ -71,6 +72,13 @@ export function splitBySpan(messages: ChatMessage[]): Segment[] {
     return segment(messages, start, end, count);
 }
 
+/** Topic format: the whole log as one block, since topics ignore time. */
+export function wholeSpan(messages: ChatMessage[]): Segment[] {
+    if (!messages.length) return [];
+    const times = messages.map(getMessageTime);
+    return segment(messages, Math.min(...times), Math.max(...times), 1);
+}
+
 /** The chat log sent to the model: one block per non-empty segment. */
 export function buildChatLog(segments: Segment[], context: LogContext): { text: string; messageCount: number; } {
     const inLog = new Map(segments.flatMap(segment => segment.messages).map(message => [message.id, message]));
@@ -100,10 +108,11 @@ export interface PromptOptions {
     oneTimePrompt: string;
     /** Keep the standard segment / topic structure even when a one-time prompt is given. */
     keepFormat: boolean;
+    format?: SummaryFormat;
     chatLog: string;
 }
 
-export function buildPrompt({ language, customPrompt, oneTimePrompt, keepFormat, chatLog }: PromptOptions): string {
+export function buildPrompt({ language, customPrompt, oneTimePrompt, keepFormat, format = "time", chatLog }: PromptOptions): string {
     const custom = customPrompt.trim();
     const oneTime = oneTimePrompt.trim();
     // Without the standard format, a one-time prompt alone decides what the output looks like.
@@ -121,7 +130,26 @@ SOURCE
 - Each line is "Name: message". "(↪ Name)" means the message replies to Name.
 - [Attachment], [Link/Embed] and [Sticker] stand for media you cannot see. Mention them only when the conversation itself makes their content clear.`];
 
-    if (!freeForm) {
+    if (!freeForm && format === "topics") {
+        sections.push(`FORMAT
+Group the whole log by topic, regardless of when each part was said:
+
+One-line overview of the whole conversation.
+
+■ [Topic keyword]
+- Point (bold key names, numbers and decisions)
+- Point
+- Outcome: what was decided, or what is still open (skip if neither)
+
+■ [Next topic keyword]
+- Point
+
+Rules:
+- No introduction, closing remarks, horizontal rules (---) or time headers (🕒).
+- Up to 8 topics, most important first. Merge everything said about one topic into one block, even if it came up at different times.
+- Say who made important statements or decisions.
+- Skip small talk, greetings and filler.`);
+    } else if (!freeForm) {
         sections.push(`FORMAT
 For each time segment in the log (the lines starting with 🕒), write:
 
@@ -156,7 +184,9 @@ Rules:
     // Repeated after the log: with long logs, rules that only appear before it are easily lost.
     sections.push(freeForm
         ? `Now write the output in ${language}, following the INSTRUCTIONS above.`
-        : `Now write the summary in ${language}, using the FORMAT above for every 🕒 segment.`);
+        : format === "topics"
+            ? `Now write the summary in ${language}, grouped by topic as in the FORMAT above.`
+            : `Now write the summary in ${language}, using the FORMAT above for every 🕒 segment.`);
 
     return sections.join("\n\n");
 }

@@ -60,12 +60,15 @@ export interface SavedSummary {
 export const lastSummaries = new Map<string, SavedSummary>();
 
 export type CollectMode = "time" | "count";
+/** "time": one block per time segment; "topics": the whole log grouped by topic. */
+export type SummaryFormat = "time" | "topics";
 
 /** Dashboard choices, kept while Discord is open so reopening the dashboard restores them. */
 export const dashboardOptions = {
     mode: "time" as CollectMode,
     rangeHours: 24,
     messageCount: 500,
+    format: "time" as SummaryFormat,
     oneTimePrompt: "",
     keepFormat: true,
     autoSaveTxt: false,

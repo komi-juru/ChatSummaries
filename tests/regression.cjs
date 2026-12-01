@@ -36,7 +36,7 @@ function load(relative) {
 
 const { collectByScrolling, CollectError } = load("core/collect.ts");
 const { selectMessages, latestMessages, isConversation, describeForSummary, getMessageTime } = load("core/messages.ts");
-const { splitIntoSegments, splitBySpan, isSegmentHeader, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
+const { splitIntoSegments, splitBySpan, wholeSpan, isSegmentHeader, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 10, 30, 12);
@@ -201,6 +201,22 @@ test("prompts keep the format by default, wrap the log as data and repeat the ru
 
     // Turning off the format without a one-time prompt keeps the format: there is nothing else to follow.
     assert.match(buildPrompt({ ...base, keepFormat: false }), /FORMAT\nFor each time segment/);
+});
+
+test("topic format groups the whole log by topic in one block", () => {
+    const base = { language: "Korean", customPrompt: "", oneTimePrompt: "", keepFormat: true, chatLog: "\n\nLOG" };
+    const topics = buildPrompt({ ...base, format: "topics" });
+    assert.match(topics, /FORMAT\nGroup the whole log by topic/);
+    assert.doesNotMatch(topics, /For each time segment/);
+    assert.ok(topics.endsWith("grouped by topic as in the FORMAT above."));
+    assert.doesNotMatch(buildPrompt({ ...base, format: "topics", oneTimePrompt: "x", keepFormat: false }), /FORMAT\n/);
+
+    const hour = 3600000, base0 = Date.UTC(2026, 0, 1);
+    const messages = [0, 5, 11].map(h => ({ id: String(h), timestamp: new Date(base0 + h * hour).toISOString(), content: "m", author: { id: "1", username: "a" } }));
+    const segments = wholeSpan(messages);
+    assert.equal(segments.length, 1);
+    assert.equal(segments[0].messages.length, 3);
+    assert.deepEqual(wholeSpan([]), []);
 });
 
 test("chat log lines name mentioned users, roles, channels, emojis and reply targets", () => {

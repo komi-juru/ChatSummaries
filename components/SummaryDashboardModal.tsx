@@ -153,6 +153,27 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     : <StepSlider values={TIME_RANGES} value={options.rangeHours} format={hours => `${hours}h`} onChange={rangeHours => update({ rangeHours })} disabled={busy} />}
             </Section>
 
+            <Section
+                title="Format"
+                description={options.format === "topics"
+                    ? "Group the whole conversation by topic, with what was decided or left open."
+                    : "Summarize each time segment separately, in order."}
+            >
+                <div style={{ display: "flex", gap: 8 }}>
+                    {(["time", "topics"] as const).map(format => (
+                        <Button
+                            key={format}
+                            size="small"
+                            variant={options.format === format ? "primary" : "secondary"}
+                            onClick={() => update({ format })}
+                            disabled={busy}
+                        >
+                            {format === "time" ? "By Time" : "By Topic"}
+                        </Button>
+                    ))}
+                </div>
+            </Section>
+
             <Divider style={{ marginBottom: 16 }} />
 
             <div style={{ marginBottom: 20 }}>
