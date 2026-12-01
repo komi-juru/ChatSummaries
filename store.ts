@@ -65,10 +65,10 @@ export type SummaryFormat = "time" | "topics";
 
 /** Dashboard choices, kept while Discord is open so reopening the dashboard restores them. */
 export const dashboardOptions = {
-    mode: "time" as CollectMode,
+    mode: "count" as CollectMode,
     rangeHours: 24,
     messageCount: 500,
-    format: "time" as SummaryFormat,
+    format: "topics" as SummaryFormat,
     oneTimePrompt: "",
     keepFormat: true,
     autoSaveTxt: false,

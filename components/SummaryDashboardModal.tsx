@@ -136,7 +136,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     : "Scroll up and collect every message from this period."}
             >
                 <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                    {(["time", "count"] as const).map(mode => (
+                    {(["count", "time"] as const).map(mode => (
                         <Button
                             key={mode}
                             size="small"
@@ -160,7 +160,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     : "Summarize each time segment separately, in order."}
             >
                 <div style={{ display: "flex", gap: 8 }}>
-                    {(["time", "topics"] as const).map(format => (
+                    {(["topics", "time"] as const).map(format => (
                         <Button
                             key={format}
                             size="small"
