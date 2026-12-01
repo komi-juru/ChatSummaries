@@ -4,17 +4,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { findByPropsLazy } from "@webpack";
-import { ChannelStore, GuildMemberStore, GuildRoleStore, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
+import { ChannelStore, GuildMemberStore, GuildRoleStore, LocaleStore, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
 import type { CollectorEnv } from "./collect";
 import type { ChatMessage, LogContext } from "./messages";
 
-const LocaleStore = findByPropsLazy("getLocale");
-
 export function getDiscordLocale(): string {
     try {
-        return LocaleStore.getLocale?.() ?? "en-US";
+        return LocaleStore.locale || "en-US";
     } catch {
         return "en-US";
     }

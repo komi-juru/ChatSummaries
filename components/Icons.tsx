@@ -6,6 +6,8 @@
 
 import type { SVGProps } from "react";
 
+import { cl } from "../styles";
+
 export function SummaryIcon(props: SVGProps<SVGSVGElement>) {
     return (
         <svg aria-hidden="true" role="img" viewBox="0 0 24 24" width={18} height={18} fill="currentColor" {...props}>
@@ -14,16 +16,9 @@ export function SummaryIcon(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-const spin = `@keyframes vc-chatsummaries-hourglass {
-    0% { transform: rotate(0deg); }
-    40%, 50% { transform: rotate(180deg); }
-    90%, 100% { transform: rotate(360deg); }
-}`;
-
 export function HourglassIcon(props: SVGProps<SVGSVGElement>) {
     return (
-        <div style={{ animation: "vc-chatsummaries-hourglass 2s ease-in-out infinite", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <style>{spin}</style>
+        <div className={cl("hourglass")}>
             <svg aria-hidden="true" role="img" viewBox="0 0 24 24" width={18} height={18} fill="currentColor" {...props}>
                 <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fontSize="16">⏳</text>
             </svg>

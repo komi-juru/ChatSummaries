@@ -7,31 +7,20 @@
 import { TextArea } from "@webpack/common";
 
 import { settings } from "../settings";
-import { Forms } from "./compat";
+import { Section } from "../shared/ui";
 
 export function GlobalPromptInput() {
     const { customPrompt } = settings.use(["customPrompt"]);
 
     return (
-        <Forms.FormSection>
-            <div style={{ marginBottom: "20px" }}>
-                <Forms.FormTitle>Global Custom Prompt</Forms.FormTitle>
-                <Forms.FormText type="description">
-                    Enter a default prompt to be used across all channels unless overridden.
-                </Forms.FormText>
-
-                <div style={{ marginTop: "8px" }}>
-                    <TextArea
-                        placeholder="e.g. All outputs must be written in natural English"
-                        value={customPrompt}
-                        onChange={(val: string) => {
-                            settings.store.customPrompt = val;
-                        }}
-                        rows={4}
-                        autosize={true}
-                    />
-                </div>
-            </div>
-        </Forms.FormSection>
+        <Section title="Global Custom Prompt" description="Enter a default prompt to be used across all channels unless overridden.">
+            <TextArea
+                placeholder="e.g. All outputs must be written in natural English"
+                value={customPrompt}
+                onChange={(value: string) => { settings.store.customPrompt = value; }}
+                rows={4}
+                autosize
+            />
+        </Section>
     );
 }

@@ -7,9 +7,9 @@
 import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildStore, openModal } from "@webpack/common";
 
-import { showToast, Toasts } from "../components/compat";
 import { SummaryResultModal } from "../components/SummaryResultModal";
 import { DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
+import { toast } from "../shared/ui";
 import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSummaries, type SavedSummary, setStatus } from "../store";
 import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
@@ -66,9 +66,9 @@ function sendToWebhook(channelId: string, summary: string, messageCount: number)
             timestamp: new Date().toISOString()
         }]
     }).then(res => {
-        if (res.ok) showToast("Sent to webhook!", Toasts.Type.SUCCESS);
-        else showToast(`Webhook failed: ${res.error ?? `HTTP ${res.status}`}`, Toasts.Type.FAILURE);
-    }).catch(error => showToast(`Webhook failed: ${error?.message ?? error}`, Toasts.Type.FAILURE));
+        if (res.ok) toast("Sent to webhook!", "success");
+        else toast(`Webhook failed: ${res.error ?? `HTTP ${res.status}`}`, "critical");
+    }).catch(error => toast(`Webhook failed: ${error?.message ?? error}`, "critical"));
 }
 
 /**
@@ -82,7 +82,7 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
     } catch (error) {
         // Anything unexpected must never leave the plugin stuck in a busy state.
         logger.error("Summary run failed", error);
-        showToast(`Summary failed: ${(error as Error)?.message ?? error}`, Toasts.Type.FAILURE);
+        toast(`Summary failed: ${(error as Error)?.message ?? error}`, "critical");
     } finally {
         collection = null;
         setStatus({ phase: "idle", collected: 0 });
@@ -91,7 +91,7 @@ export async function runSummary(channelId: string, options: DashboardOptions, c
 
 async function summarize(channelId: string, options: DashboardOptions, closeDashboard: () => void, useRetry: boolean) {
     const { apiKey } = settings.store;
-    if (!apiKey) return showToast("Set your Gemini API key in the plugin settings first.", Toasts.Type.FAILURE);
+    if (!apiKey) return toast("Set your Gemini API key in the plugin settings first.", "critical");
 
     // A new collection replaces a failed one; Retry reuses its messages.
     const retry = useRetry ? failedRuns.get(channelId) : undefined;
@@ -112,7 +112,7 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             setStatus({ phase: "idle" });
             returnToPresent();
             const message = error instanceof CollectError ? error.message : `Collection failed: ${(error as Error)?.message ?? error}`;
-            return showToast(message, Toasts.Type.FAILURE);
+            return toast(message, "critical");
         }
         collectedAt = Date.now();
         const conversation = result.messages.filter(message => isConversation(message, options.includeBots, options.authorIds));
@@ -124,9 +124,9 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             setStatus({ phase: "idle" });
             returnToPresent();
             const scope = mode === "count" ? `the last ${options.messageCount} messages` : "this time range";
-            return showToast(options.authorIds.size ? `No messages from the selected users in ${scope}.` : `No messages found in ${scope}.`, Toasts.Type.MESSAGE);
+            return toast(options.authorIds.size ? `No messages from the selected users in ${scope}.` : `No messages found in ${scope}.`);
         }
-        if (!result.complete) showToast(`Stopped collecting after 4 minutes. Summarizing the ${messages.length} messages collected.`, Toasts.Type.MESSAGE);
+        if (!result.complete) toast(`Stopped collecting after 4 minutes. Summarizing the ${messages.length} messages collected.`);
         if (options.autoSaveTxt) saveTxt(channelId, messages);
     }
 
@@ -156,6 +156,6 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
     } catch (error) {
         const reason = (error as Error)?.message ?? String(error);
         failedRuns.set(channelId, { messages, collectedAt, mode, rangeHours, error: reason });
-        showToast(`Summary failed: ${reason} Open the dashboard to retry without collecting again.`, Toasts.Type.FAILURE);
+        toast(`Summary failed: ${reason} Open the dashboard to retry without collecting again.`, "critical");
     }
 }

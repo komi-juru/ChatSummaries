@@ -9,10 +9,10 @@ import definePlugin from "@utils/types";
 import { findComponentByCodeLazy } from "@webpack";
 import { openModal, SelectedChannelStore, useStateFromStores } from "@webpack/common";
 
-import { showToast, Toasts } from "./components/compat";
 import { HourglassIcon, SummaryIcon } from "./components/Icons";
 import { SummaryDashboardModal } from "./components/SummaryDashboardModal";
 import { settings } from "./settings";
+import { toast } from "./shared/ui";
 import { useSummaryStatus } from "./store";
 
 const HeaderBarIcon = findComponentByCodeLazy(".HEADER_BAR_BADGE_BOTTOM,", 'position:"bottom"');
@@ -23,7 +23,7 @@ const SummaryHeaderButton = ErrorBoundary.wrap(function SummaryHeaderButton() {
     const busy = phase !== "idle";
 
     const open = () => {
-        if (busy) return showToast(phase === "collecting" ? "Collecting messages. Please wait..." : "Generating a summary. Please wait...", Toasts.Type.MESSAGE);
+        if (busy) return toast(phase === "collecting" ? "Collecting messages. Please wait..." : "Generating a summary. Please wait...");
         if (channelId) openModal(props => <SummaryDashboardModal {...props} channelId={channelId} />);
     };
 

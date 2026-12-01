@@ -5,24 +5,23 @@
  */
 
 import { Button } from "@components/Button";
+import { Card } from "@components/Card";
 import { Divider } from "@components/Divider";
 import { FormSwitch } from "@components/FormSwitch";
-import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
+import { classes } from "@utils/misc";
 import type { RenderModalProps } from "@vencord/discord-types";
 import { Modal, Slider, TextArea, TextInput, useEffect, useState } from "@webpack/common";
-import type { ReactNode } from "react";
 
 import { displayNameForUserId } from "../core/discord";
 import { MESSAGE_COUNTS, TIME_RANGES } from "../core/prompt";
 import { cancelCollection, openSavedSummary, runSummary } from "../core/run";
 import { settings } from "../settings";
+import { ChoiceButtons, cl as shared, Expandable, Section, toast } from "../shared/ui";
 import { type DashboardOptions, dashboardOptions, failedRuns, getStatus, lastSummaries, useSummaryStatus } from "../store";
-import { showToast, Toasts } from "./compat";
+import { cl } from "../styles";
 
 const USER_ID = /^\d{17,20}$/;
-
-const muted = { color: "var(--text-muted)" } as const;
 
 /** A slider over a fixed list of values, with evenly spaced stops whatever the values are. */
 function StepSlider({ values, value, format, onChange, disabled }: {
@@ -34,7 +33,7 @@ function StepSlider({ values, value, format, onChange, disabled }: {
 }) {
     const index = Math.max(0, values.indexOf(value));
     return (
-        <div style={{ padding: "0 8px" }}>
+        <div className={cl("slider")}>
             <Slider
                 // Re-mount when the list changes so the handle starts at the right stop.
                 key={values.join()}
@@ -43,22 +42,12 @@ function StepSlider({ values, value, format, onChange, disabled }: {
                 maxValue={values.length - 1}
                 markers={values.map((_, i) => i)}
                 // Markers are narrow: keep labels on one line (1000 → 1k).
-                onMarkerRender={i => <span style={{ whiteSpace: "nowrap" }}>{format(values[i], true)}</span>}
+                onMarkerRender={i => <span className={cl("marker")}>{format(values[i], true)}</span>}
                 onValueRender={i => format(values[Math.round(i)])}
                 onValueChange={i => onChange(values[Math.round(i)])}
                 stickToMarkers
                 disabled={disabled}
             />
-        </div>
-    );
-}
-
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode; }) {
-    return (
-        <div style={{ marginBottom: 20 }}>
-            <Heading tag="h5" style={{ marginBottom: 4 }}>{title}</Heading>
-            {description && <Paragraph style={{ ...muted, marginBottom: 8 }}>{description}</Paragraph>}
-            {children}
         </div>
     );
 }
@@ -92,7 +81,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const addUser = () => {
         const id = userIdInput.trim();
         if (!USER_ID.test(id)) {
-            if (id) showToast("That is not a valid user ID.", Toasts.Type.FAILURE);
+            if (id) toast("That is not a valid user ID.", "critical");
             return;
         }
         update({ authorIds: new Set(options.authorIds).add(id) });
@@ -118,15 +107,15 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     return (
         <Modal {...props} title="Summary Dashboard">
             {failed && !busy && (
-                <div style={{ marginBottom: 16, padding: 12, borderRadius: 8, backgroundColor: "var(--background-secondary)" }}>
-                    <Paragraph style={{ color: "var(--text-danger)", marginBottom: 8 }}>Last summary failed: {failed.error}</Paragraph>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Card variant="danger" defaultPadding className={cl("failed")}>
+                    <Paragraph className={cl("failed-text")}>Last summary failed: {failed.error}</Paragraph>
+                    <div className={shared("row")}>
                         <Button size="small" onClick={() => runSummary(channelId, options, props.onClose, { retry: true })} disabled={!apiKey}>
                             Retry with the {failed.messages.length} collected messages
                         </Button>
                         <Button size="small" variant="secondary" onClick={discardFailed}>Dismiss</Button>
                     </div>
-                </div>
+                </Card>
             )}
 
             <Section
@@ -135,19 +124,8 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     ? "Scroll up until this many of the latest messages are collected."
                     : "Scroll up and collect every message from this period."}
             >
-                <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                    {(["count", "time"] as const).map(mode => (
-                        <Button
-                            key={mode}
-                            size="small"
-                            variant={options.mode === mode ? "primary" : "secondary"}
-                            onClick={() => update({ mode })}
-                            disabled={busy}
-                        >
-                            {mode === "time" ? "Time Range" : "Message Count"}
-                        </Button>
-                    ))}
-                </div>
+                <ChoiceButtons value={options.mode} onChange={mode => update({ mode })} disabled={busy}
+                    options={[{ value: "count", label: "Message Count" }, { value: "time", label: "Time Range" }]} />
                 {byCount
                     ? <StepSlider values={MESSAGE_COUNTS} value={options.messageCount} format={(count, short) => short && count >= 1000 ? `${count / 1000}k` : String(count)} onChange={messageCount => update({ messageCount })} disabled={busy} />
                     : <StepSlider values={TIME_RANGES} value={options.rangeHours} format={hours => `${hours}h`} onChange={rangeHours => update({ rangeHours })} disabled={busy} />}
@@ -159,110 +137,87 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     ? "Group the whole conversation by topic, with what was decided or left open."
                     : "Summarize each time segment separately, in order."}
             >
-                <div style={{ display: "flex", gap: 8 }}>
-                    {(["topics", "time"] as const).map(format => (
-                        <Button
-                            key={format}
-                            size="small"
-                            variant={options.format === format ? "primary" : "secondary"}
-                            onClick={() => update({ format })}
-                            disabled={busy}
-                        >
-                            {format === "time" ? "By Time" : "By Topic"}
-                        </Button>
-                    ))}
-                </div>
+                <ChoiceButtons value={options.format} onChange={format => update({ format })} disabled={busy}
+                    options={[{ value: "topics", label: "By Topic" }, { value: "time", label: "By Time" }]} />
             </Section>
 
-            <Divider style={{ marginBottom: 16 }} />
+            <Expandable header="Advanced options" initialExpanded={options.showAdvanced} onToggle={showAdvanced => update({ showAdvanced })}>
+                <Section title="Additional Prompt" description="One-time instructions, combined with the channel or global prompt.">
+                    <TextArea
+                        placeholder="e.g. Focus on decisions and deadlines"
+                        value={options.oneTimePrompt}
+                        onChange={value => update({ oneTimePrompt: value })}
+                        rows={2}
+                        autosize
+                        disabled={busy}
+                    />
+                </Section>
 
-            <div style={{ marginBottom: 20 }}>
-                <a
-                    role="button"
-                    onClick={() => update({ showAdvanced: !options.showAdvanced })}
-                    style={{ ...muted, cursor: "pointer", fontSize: 14, fontWeight: 600, userSelect: "none" }}
-                >
-                    {options.showAdvanced ? "▼" : "▶"} Advanced Options
-                </a>
+                <div className={shared("switch")}>
+                    <FormSwitch
+                        title="Keep Original Formatting (Recommended)"
+                        description="If disabled, the AI ignores the standard summary structure and follows only your prompt."
+                        value={options.keepFormat}
+                        onChange={value => update({ keepFormat: value })}
+                        disabled={busy}
+                        hideBorder
+                    />
+                </div>
+                <div className={shared("switch")}>
+                    <FormSwitch
+                        title="Include bot messages"
+                        description="Bot and webhook messages are left out unless this is on (bots in the user filter are always kept). System messages such as joins and pins are always left out."
+                        value={options.includeBots}
+                        onChange={value => update({ includeBots: value })}
+                        disabled={busy}
+                        hideBorder
+                    />
+                </div>
+                <div className={shared("switch")}>
+                    <FormSwitch
+                        title="Save collected messages as TXT"
+                        description="Downloads a text file of the collected messages before summarizing."
+                        value={options.autoSaveTxt}
+                        onChange={value => update({ autoSaveTxt: value })}
+                        disabled={busy}
+                        hideBorder
+                    />
+                </div>
 
-                {options.showAdvanced && (
-                    <div style={{ marginTop: 16 }}>
-                        <Section title="Additional Prompt" description="One-time instructions, combined with the channel or global prompt.">
-                            <TextArea
-                                placeholder="e.g. Focus on decisions and deadlines"
-                                value={options.oneTimePrompt}
-                                onChange={value => update({ oneTimePrompt: value })}
-                                rows={2}
-                                autosize
+                <Section title="Filter by User" description="Only summarize messages from these users. Paste a user ID and press Enter or Add.">
+                    <div className={shared("row")}>
+                        <div className={shared("grow")}>
+                            <TextInput
+                                placeholder="User ID"
+                                value={userIdInput}
+                                onChange={setUserIdInput}
+                                onKeyDown={event => {
+                                    if (event.key !== "Enter") return;
+                                    event.preventDefault();
+                                    addUser();
+                                }}
                                 disabled={busy}
-                            />
-                        </Section>
-
-                        <div style={{ marginBottom: 20 }}>
-                            <FormSwitch
-                                title="Keep Original Formatting (Recommended)"
-                                description="If disabled, the AI ignores the standard summary structure and follows only your prompt."
-                                value={options.keepFormat}
-                                onChange={value => update({ keepFormat: value })}
-                                disabled={busy}
-                                hideBorder
                             />
                         </div>
-                        <div style={{ marginBottom: 20 }}>
-                            <FormSwitch
-                                title="Include bot messages"
-                                description="Bot and webhook messages are left out unless this is on (bots in the user filter are always kept). System messages such as joins and pins are always left out."
-                                value={options.includeBots}
-                                onChange={value => update({ includeBots: value })}
-                                disabled={busy}
-                                hideBorder
-                            />
-                        </div>
-                        <div style={{ marginBottom: 20 }}>
-                            <FormSwitch
-                                title="Save collected messages as TXT"
-                                description="Downloads a text file of the collected messages before summarizing."
-                                value={options.autoSaveTxt}
-                                onChange={value => update({ autoSaveTxt: value })}
-                                disabled={busy}
-                                hideBorder
-                            />
-                        </div>
-
-                        <Section title="Filter by User" description="Only summarize messages from these users. Paste a user ID and press Enter or Add.">
-                            <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                                <div style={{ flex: 1 }}>
-                                    <TextInput
-                                        placeholder="User ID"
-                                        value={userIdInput}
-                                        onChange={setUserIdInput}
-                                        onKeyDown={event => {
-                                            if (event.key !== "Enter") return;
-                                            event.preventDefault();
-                                            addUser();
-                                        }}
-                                        disabled={busy}
-                                    />
-                                </div>
-                                <Button onClick={addUser} disabled={busy || !USER_ID.test(userIdInput.trim())}>Add</Button>
-                            </div>
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                                {[...options.authorIds].map(id => (
-                                    <Button key={id} size="small" variant="secondary" disabled={busy} onClick={() => removeUser(id)}>
-                                        {displayNameForUserId(channelId, id)} ✕
-                                    </Button>
-                                ))}
-                            </div>
-                        </Section>
+                        <Button size="small" onClick={addUser} disabled={busy || !USER_ID.test(userIdInput.trim())}>Add</Button>
                     </div>
-                )}
-            </div>
+                    {options.authorIds.size > 0 && (
+                        <div className={classes(shared("row"), cl("users"))}>
+                            {[...options.authorIds].map(id => (
+                                <Button key={id} size="small" variant="secondary" disabled={busy} onClick={() => removeUser(id)}>
+                                    {displayNameForUserId(channelId, id)} ✕
+                                </Button>
+                            ))}
+                        </div>
+                    )}
+                </Section>
+            </Expandable>
 
-            <Divider style={{ marginBottom: 16 }} />
+            <Divider className={cl("divider")} />
 
-            <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+            <div className={cl("actions")}>
                 <Button
-                    style={{ flex: 1 }}
+                    className={shared("grow")}
                     onClick={() => runSummary(channelId, options, props.onClose, { retry: false })}
                     disabled={busy || !apiKey}
                 >
@@ -275,9 +230,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
                     </Button>
                 )}
             </div>
-            {collecting && (
-                <Paragraph style={muted}>Stay in this channel until collection finishes.</Paragraph>
-            )}
+            {collecting && <Paragraph className={shared("muted")}>Stay in this channel until collection finishes.</Paragraph>}
         </Modal>
     );
 }

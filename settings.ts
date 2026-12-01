@@ -10,7 +10,7 @@ import { OptionType } from "@utils/types";
 import { ApiKeyInput, GeminiModelInput } from "./components/ApiKeyInput";
 import { ChannelSettings } from "./components/ChannelSettings";
 import { GlobalPromptInput } from "./components/GlobalPromptInput";
-import { PluginLinks } from "./components/PluginLinks";
+import { PluginLinks } from "./shared/PluginLinks";
 
 export const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 

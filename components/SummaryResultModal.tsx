@@ -11,26 +11,8 @@ import { Modal, Parser } from "@webpack/common";
 import type { ReactNode } from "react";
 
 import { isSegmentHeader, parseTopic } from "../core/prompt";
-import { showToast, Toasts } from "./compat";
-
-const topicStyle = {
-    marginBottom: 8,
-    padding: "6px 10px",
-    backgroundColor: "var(--brand-500)",
-    borderRadius: 4,
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: 700
-} as const;
-
-const lineStyle = { fontSize: 14, lineHeight: 1.5, color: "var(--text-default)" } as const;
-
-const segmentStyle = {
-    fontSize: 15,
-    fontWeight: 700,
-    color: "var(--header-primary)",
-    marginBottom: 6
-} as const;
+import { toast } from "../shared/ui";
+import { cl } from "../styles";
 
 /** Each 🕒 segment gets its own block, separated by space and a divider. */
 function renderSummary(summary: string): ReactNode[] {
@@ -39,49 +21,40 @@ function renderSummary(summary: string): ReactNode[] {
         if (isSegmentHeader(line)) {
             const first = previous === "start";
             previous = "segment";
-            return (
-                <div key={i} style={{
-                    ...segmentStyle,
-                    marginTop: first ? 0 : 28,
-                    paddingTop: first ? 0 : 20,
-                    borderTop: first ? "none" : "1px solid var(--border-subtle)"
-                }}>
-                    {line}
-                </div>
-            );
+            return <div key={i} className={cl("segment", !first && "segment-next")}>{line}</div>;
         }
         const topic = parseTopic(line);
         if (topic !== null) {
-            const marginTop = previous === "start" || previous === "segment" ? 10 : 18;
+            const afterText = previous === "text";
             previous = "topic";
-            return <div key={i} style={{ ...topicStyle, marginTop }}>■ {topic}</div>;
+            return <div key={i} className={cl("topic", afterText && "topic-next")}>■ {topic}</div>;
         }
         previous = "text";
         if (line.startsWith("- ")) {
             return (
-                <div key={i} style={{ ...lineStyle, display: "flex", gap: 8, marginBottom: 4 }}>
-                    <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>•</span>
+                <div key={i} className={cl("line", "bullet")}>
+                    <span className={cl("bullet-dot")}>•</span>
                     <div>{Parser.parse(line.slice(2))}</div>
                 </div>
             );
         }
-        return <div key={i} style={{ ...lineStyle, marginBottom: 6 }}>{Parser.parse(line)}</div>;
+        return <div key={i} className={cl("line")}>{Parser.parse(line)}</div>;
     });
 }
 
 export function SummaryResultModal({ summary, messageCount, createdAt, ...props }: RenderModalProps & { summary: string; messageCount: number; createdAt: number; }) {
     const copy = () => {
         navigator.clipboard.writeText(`Summary (${messageCount} messages)\n${summary}`)
-            .then(() => showToast("Copied to clipboard!", Toasts.Type.SUCCESS))
-            .catch(() => showToast("Could not copy to the clipboard.", Toasts.Type.FAILURE));
+            .then(() => toast("Copied to clipboard!", "success"))
+            .catch(() => toast("Could not copy to the clipboard.", "critical"));
     };
 
     return (
         <Modal {...props} title="Summary Result">
-            <Paragraph style={{ marginBottom: 12, color: "var(--text-muted)" }}>
+            <Paragraph className={cl("result-meta")}>
                 Summarized from {messageCount} messages at {new Date(createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
             </Paragraph>
-            <div style={{ padding: 16, backgroundColor: "var(--background-secondary)", borderRadius: 8, maxHeight: 450, overflowY: "auto", marginBottom: 16 }}>
+            <div className={cl("result")}>
                 {renderSummary(summary)}
             </div>
             <Button variant="secondary" onClick={copy}>Copy to Clipboard</Button>

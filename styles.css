@@ -1,0 +1,28 @@
+/* Header button */
+.vc-chatsummaries-hourglass { display: flex; align-items: center; justify-content: center; animation: vc-chatsummaries-hourglass 2s ease-in-out infinite; }
+
+@keyframes vc-chatsummaries-hourglass {
+    0% { transform: rotate(0deg); }
+    40%, 50% { transform: rotate(180deg); }
+    90%, 100% { transform: rotate(360deg); }
+}
+
+/* Summary dashboard */
+.vc-chatsummaries-slider { padding: 12px 8px 0; }
+.vc-chatsummaries-marker { white-space: nowrap; }
+.vc-chatsummaries-failed { margin-bottom: 16px; }
+.vc-chatsummaries-failed-text { margin-bottom: 8px; color: var(--text-feedback-critical); }
+.vc-chatsummaries-users { margin-top: 8px; }
+.vc-chatsummaries-divider { margin: 16px 0; }
+.vc-chatsummaries-actions { display: flex; gap: 8px; margin-bottom: 16px; }
+
+/* Summary result */
+.vc-chatsummaries-result-meta { margin-bottom: 12px; color: var(--text-muted); }
+.vc-chatsummaries-result { max-height: 450px; overflow-y: auto; margin-bottom: 16px; padding: 16px; border-radius: 8px; background: var(--background-base-lower); }
+.vc-chatsummaries-segment { margin-bottom: 6px; font-size: 15px; font-weight: 700; color: var(--text-strong); }
+.vc-chatsummaries-segment-next { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border-subtle); }
+.vc-chatsummaries-topic { margin: 10px 0 8px; padding: 6px 10px; border-radius: 4px; font-size: 13px; font-weight: 700; color: var(--white); background: var(--brand-500); }
+.vc-chatsummaries-topic-next { margin-top: 18px; }
+.vc-chatsummaries-line { margin-bottom: 6px; font-size: 14px; line-height: 1.5; color: var(--text-default); }
+.vc-chatsummaries-bullet { display: flex; gap: 8px; margin-bottom: 4px; }
+.vc-chatsummaries-bullet-dot { flex-shrink: 0; color: var(--text-muted); }
