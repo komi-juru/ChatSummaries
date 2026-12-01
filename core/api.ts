@@ -87,6 +87,11 @@ export async function generateSummary(request: SummaryRequest, prompt: string): 
     }
 }
 
+/** The server a webhook posts to, or null when it cannot be read. */
+export async function webhookGuildId(url: string): Promise<string | null> {
+    return await native().webhookGuildId(url);
+}
+
 export function postWebhook(url: string, payload: unknown) {
     return native().postWebhook(url, payload);
 }

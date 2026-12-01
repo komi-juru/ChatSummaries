@@ -36,6 +36,7 @@ function load(relative) {
 
 const { collectByScrolling, CollectError } = load("core/collect.ts");
 const { selectMessages, latestMessages, isConversation, describeForSummary, getMessageTime } = load("core/messages.ts");
+const { PeopleTags, mentionsToNames } = load("core/people.ts");
 const { splitIntoSegments, splitBySpan, wholeSpan, isSegmentHeader, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
 
 const HOUR = 3_600_000;
@@ -412,4 +413,22 @@ test("message-count mode counts only conversation messages toward the target", a
     assert.equal(result.messages.filter(m => isConversation(m, false)).length, 4);
     assert.equal(result.messages.length, 8);
     assert.equal(counts.at(-1), 4);
+});
+
+test("people are tagged in the log and tags in the summary become mentions", () => {
+    const people = new PeopleTags();
+    const tagged = { nameOf: author => people.label(author.id, author.username) };
+    assert.equal(describeForSummary(msg("a", NOW, { content: "hi" }), tagged), "alice {u1}: hi");
+    assert.equal(people.label("2", "사과"), "사과 {u2}");
+    // Plain words that look like a name stay untouched; only tags are replaced.
+    assert.equal(people.resolve("- **{u1}** asked for a 사과; {u2} agreed"), "- **<@1>** asked for a 사과; <@2> agreed");
+    // A name written next to its tag is not doubled, and unknown tags disappear.
+    assert.equal(people.resolve("alice ({u1}) and 사과 {u2} met {u9}"), "<@1> and <@2> met ");
+    assert.equal(mentionsToNames("<@1> and <@!2>", id => ({ 1: "alice", 2: "사과" })[id]), "alice and 사과");
+});
+
+test("webhook topic lines show names, since mentions do not work in code blocks", () => {
+    const text = formatWebhookDescription("■ [Plan from <@1>]\n- <@1> said hi", 2, () => "alice");
+    assert.match(text, /■ \[Plan from alice\]/);
+    assert.match(text, /- <@1> said hi/);
 });

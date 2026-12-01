@@ -11,18 +11,19 @@ import { SummaryResultModal } from "../components/SummaryResultModal";
 import { toast } from "../components/ui";
 import { getPromptForChannel, settings } from "../settings";
 import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSummaries, type SavedSummary, setStatus } from "../store";
-import { generateSummary, postWebhook, requestFor } from "./api";
+import { generateSummary, postWebhook, requestFor, webhookGuildId } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
-import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
+import { discordCollectorEnv, displayNameForUserId, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
 import { type ChatMessage, formatLog, isConversation, latestMessages, selectMessages } from "./messages";
+import { mentionsToNames, PeopleTags } from "./people";
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments, wholeSpan } from "./prompt";
 import { PROVIDER_NAMES, selectedProvider } from "./providers";
 
 const logger = new Logger("ChatSummaries");
 let collection: AbortController | null = null;
 
-export function openSavedSummary({ summary, messageCount, createdAt }: SavedSummary) {
-    openModal(props => <SummaryResultModal {...props} summary={summary} messageCount={messageCount} createdAt={createdAt} />);
+export function openSavedSummary(saved: SavedSummary) {
+    openModal(props => <SummaryResultModal {...props} {...saved} />);
 }
 
 export function cancelCollection() {
@@ -54,15 +55,19 @@ async function collect(channelId: string, options: DashboardOptions) {
     }
 }
 
-function sendToWebhook(channelId: string, summary: string, messageCount: number) {
+async function sendToWebhook(channelId: string, summary: string, messageCount: number) {
     const url = settings.store.webhookUrl?.trim();
     if (!url) return;
     const channel = ChannelStore.getChannel(channelId);
     const guildName = channel?.guild_id ? GuildStore.getGuild(channel.guild_id)?.name : null;
+    // Mentions only show names in the server they come from; anywhere else they become plain names.
+    const sameServer = !!channel?.guild_id && await webhookGuildId(url).catch(() => null) === channel.guild_id;
+    if (!sameServer) summary = mentionsToNames(summary, id => displayNameForUserId(channelId, id));
     postWebhook(url, {
+        allowed_mentions: { parse: [] },
         embeds: [{
             title: `📋 # ${guildName ?? "Direct Messages"}: ${channel?.name || "Unknown Channel"} Summary`,
-            description: formatWebhookDescription(summary, messageCount),
+            description: formatWebhookDescription(summary, messageCount, id => displayNameForUserId(channelId, id)),
             color: 0x2b2d31,
             timestamp: new Date().toISOString()
         }]
@@ -138,7 +143,8 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
     try {
         const segments = options.format === "topics" ? wholeSpan(messages)
             : mode === "count" ? splitBySpan(messages) : splitIntoSegments(messages, rangeHours, collectedAt);
-        const chatLog = buildChatLog(segments, makeLogContext(channelId));
+        const people = new PeopleTags();
+        const chatLog = buildChatLog(segments, makeLogContext(channelId, people));
         const prompt = buildPrompt({
             language: languageName(getDiscordLocale()),
             customPrompt: getPromptForChannel(channelId),
@@ -147,10 +153,10 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             format: options.format,
             chatLog: chatLog.text
         });
-        const summary = await generateSummary(request, prompt);
+        const summary = people.resolve(await generateSummary(request, prompt));
 
         failedRuns.delete(channelId);
-        const saved = { summary, messageCount: chatLog.messageCount, createdAt: Date.now() };
+        const saved = { channelId, summary, messageCount: chatLog.messageCount, createdAt: Date.now() };
         lastSummaries.set(channelId, saved);
         openSavedSummary(saved);
         sendToWebhook(channelId, summary, chatLog.messageCount);

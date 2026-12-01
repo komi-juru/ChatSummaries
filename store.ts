@@ -52,6 +52,8 @@ export const failedRuns = new Map<string, FailedRun>();
 
 /** The latest summary of each channel, so a closed result can be opened again without re-collecting. */
 export interface SavedSummary {
+    channelId: string;
+    /** People appear as `<@id>` mentions. */
     summary: string;
     messageCount: number;
     createdAt: number;

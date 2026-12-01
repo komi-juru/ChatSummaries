@@ -8,6 +8,7 @@ import { ChannelStore, GuildMemberStore, GuildRoleStore, LocaleStore, MessageSto
 
 import type { CollectorEnv } from "./collect";
 import type { ChatMessage, LogContext } from "./messages";
+import type { PeopleTags } from "./people";
 
 export function getDiscordLocale(): string {
     try {
@@ -32,9 +33,15 @@ export function displayNameForUserId(channelId: string, userId: string): string 
     return makeNameResolver(channelId)(user ? { id: userId, username: user.username, globalName: user.globalName } : { id: userId, username: userId });
 }
 
-/** Resolves mentions, roles, channels and reply targets for the chat log. Unknown IDs resolve to null. */
-export function makeLogContext(channelId: string): LogContext {
-    const nameOf = makeNameResolver(channelId);
+/**
+ * Resolves mentions, roles, channels and reply targets for the chat log. Unknown IDs resolve to null.
+ * With `people`, every person is written with a tag the summary can later turn into a mention.
+ */
+export function makeLogContext(channelId: string, people?: PeopleTags): LogContext {
+    const baseName = makeNameResolver(channelId);
+    const nameOf: LogContext["nameOf"] = people
+        ? author => author ? people.label(author.id, baseName(author)) : "?"
+        : baseName;
     const guildId = ChannelStore.getChannel(channelId)?.guild_id;
     const safe = <T,>(read: () => T) => { try { return read(); } catch { return null; } };
     return {

@@ -70,6 +70,18 @@ export async function chatGenerate(_: IpcMainInvokeEvent, endpoint: string, apiK
     }
 }
 
+export async function webhookGuildId(_: IpcMainInvokeEvent, url: string): Promise<string | null> {
+    if (!WEBHOOK_URL.test(url.trim())) return null;
+    try {
+        const res = await fetch(url.trim(), { signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS) });
+        if (!res.ok) return null;
+        const data = await res.json() as { guild_id?: unknown; };
+        return typeof data.guild_id === "string" ? data.guild_id : null;
+    } catch {
+        return null;
+    }
+}
+
 export async function postWebhook(_: IpcMainInvokeEvent, url: string, payload: unknown): Promise<NativeResponse> {
     // Only Discord webhooks: the chat summary must never be sent anywhere else by a mistyped setting.
     if (!WEBHOOK_URL.test(url.trim())) return { ok: false, status: 0, error: "Not a Discord webhook URL" };

@@ -10,11 +10,17 @@ import type { RenderModalProps } from "@vencord/discord-types";
 import { Modal, Parser } from "@webpack/common";
 import type { ReactNode } from "react";
 
+import { displayNameForUserId } from "../core/discord";
+import { mentionsToNames } from "../core/people";
 import { isSegmentHeader, parseTopic } from "../core/prompt";
+import type { SavedSummary } from "../store";
 import { cl, toast } from "./ui";
 
 /** Each 🕒 segment gets its own block, separated by space and a divider. */
-function renderSummary(summary: string): ReactNode[] {
+function renderSummary(summary: string, channelId: string): ReactNode[] {
+    // With the channel, mentions show server nicknames and open the user's profile when clicked.
+    const parse = (text: string) => Parser.parse(text, true, { channelId });
+    const nameOf = (id: string) => displayNameForUserId(channelId, id);
     let previous: "start" | "segment" | "topic" | "text" = "start";
     return summary.split("\n").map(line => line.trim()).filter(Boolean).map((line, i) => {
         if (isSegmentHeader(line)) {
@@ -26,24 +32,25 @@ function renderSummary(summary: string): ReactNode[] {
         if (topic !== null) {
             const afterText = previous === "text";
             previous = "topic";
-            return <div key={i} className={cl("topic", afterText && "topic-next")}>■ {topic}</div>;
+            return <div key={i} className={cl("topic", afterText && "topic-next")}>■ {mentionsToNames(topic, nameOf)}</div>;
         }
         previous = "text";
         if (line.startsWith("- ")) {
             return (
                 <div key={i} className={cl("line", "bullet")}>
                     <span className={cl("bullet-dot")}>•</span>
-                    <div>{Parser.parse(line.slice(2))}</div>
+                    <div>{parse(line.slice(2))}</div>
                 </div>
             );
         }
-        return <div key={i} className={cl("line")}>{Parser.parse(line)}</div>;
+        return <div key={i} className={cl("line")}>{parse(line)}</div>;
     });
 }
 
-export function SummaryResultModal({ summary, messageCount, createdAt, ...props }: RenderModalProps & { summary: string; messageCount: number; createdAt: number; }) {
+export function SummaryResultModal({ channelId, summary, messageCount, createdAt, ...props }: RenderModalProps & SavedSummary) {
     const copy = () => {
-        navigator.clipboard.writeText(`Summary (${messageCount} messages)\n${summary}`)
+        const text = mentionsToNames(summary, id => displayNameForUserId(channelId, id));
+        navigator.clipboard.writeText(`Summary (${messageCount} messages)\n${text}`)
             .then(() => toast("Copied to clipboard!", "success"))
             .catch(() => toast("Could not copy to the clipboard.", "critical"));
     };
@@ -54,7 +61,7 @@ export function SummaryResultModal({ summary, messageCount, createdAt, ...props 
                 Summarized from {messageCount} messages at {new Date(createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
             </Paragraph>
             <div className={cl("result")}>
-                {renderSummary(summary)}
+                {renderSummary(summary, channelId)}
             </div>
             <Button variant="secondary" onClick={copy}>Copy to Clipboard</Button>
         </Modal>
