@@ -14,6 +14,9 @@ import { PluginLinks } from "./components/PluginLinks";
 
 export const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 
+/** Milliseconds between scroll steps for each collection speed. */
+export const COLLECT_INTERVALS = { slow: 600, normal: 400, fast: 250, turbo: 150 } as const;
+
 export interface ChannelConfig {
     id: string;
     prompt: string;
@@ -36,6 +39,16 @@ export const settings = definePluginSettings({
         type: OptionType.COMPONENT,
         default: DEFAULT_MODEL,
         component: props => GeminiModelInput(props)
+    },
+    collectSpeed: {
+        type: OptionType.SELECT,
+        description: "How fast messages are collected by scrolling. Faster settings may miss messages on a slow connection.",
+        options: [
+            { label: "Slow (safest)", value: "slow" },
+            { label: "Normal", value: "normal", default: true },
+            { label: "Fast", value: "fast" },
+            { label: "Very fast", value: "turbo" }
+        ]
     },
     webhookUrl: {
         type: OptionType.STRING,

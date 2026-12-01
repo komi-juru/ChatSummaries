@@ -378,7 +378,7 @@ test("a screen that never looks drawn does not block collection forever", async 
     env.isRendered = () => { checks++; return false; };
     const result = await collectByScrolling("c1", 0, env, { ...fast, targetCount: 8, idleTicks: 3 });
     assert.equal(result.messages.length, 4);
-    assert.ok(checks <= 2 * 15 + 2, `stops checking an unreadable screen (checked ${checks} times)`);
+    assert.ok(checks <= 2 * 40 + 2, `stops checking an unreadable screen (checked ${checks} times)`);
 });
 
 test("an error in a later collection step ends collection instead of hanging", async () => {

@@ -51,7 +51,7 @@ export interface CollectOptions {
     intervalMs?: number;
     /** Stop after this long even if older messages remain. */
     maxDurationMs?: number;
-    /** Ticks at the top without new messages (while Discord is not loading) before assuming the channel has no more. */
+    /** Ticks at the top without new messages (while Discord is not loading) before assuming the channel has no more. About 16s by default. */
     idleTicks?: number;
     /** Stop once this many messages are collected (message-count mode). */
     targetCount?: number;
@@ -60,12 +60,14 @@ export interface CollectOptions {
 }
 
 const MISSING_SCROLLER_TICKS = 3;
-/** Give up waiting for the screen after this many steps, so a layout we cannot read never blocks collection. */
-const MAX_RENDER_WAIT_TICKS = 15;
+/** Give up waiting for the screen after about this long, so a layout we cannot read never blocks collection. */
+const MAX_RENDER_WAIT_MS = 6000;
 
 export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
-    // One screen every 0.4s. At the top, 40 steps without anything new (about 16s) end collection.
-    const { onProgress, signal, intervalMs = 400, maxDurationMs = 300_000, idleTicks = 40, targetCount = Infinity } = options;
+    // One screen per step (0.4s by default). Waits are set in time, so a faster step does not give up sooner.
+    const { onProgress, signal, intervalMs = 400, maxDurationMs = 300_000, targetCount = Infinity } = options;
+    const { idleTicks = Math.round(16_000 / intervalMs) } = options;
+    const maxRenderWaitTicks = Math.min(40, Math.max(3, Math.round(MAX_RENDER_WAIT_MS / intervalMs)));
     const { countsToward = () => true } = options;
     const collected = new Map<string, ChatMessage>();
     let counted = 0;
@@ -132,7 +134,7 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
             const settling = wasLoading && !loading;
             wasLoading = Boolean(loading);
             // Only scroll on once the messages on screen have actually appeared.
-            const waitingForScreen = !rendered && ++renderWait < MAX_RENDER_WAIT_TICKS;
+            const waitingForScreen = !rendered && ++renderWait < maxRenderWaitTicks;
             if (!rendered && !waitingForScreen) renderTimeouts++;
             if (!loading && !settling && !waitingForScreen) {
                 renderWait = 0;
