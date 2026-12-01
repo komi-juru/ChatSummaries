@@ -46,7 +46,8 @@ export default definePlugin({
         {
             find: '?"BACK_FORWARD_NAVIGATION":',
             replacement: {
-                match: /(trailing:.{0,50}?\i\.Fragment,\{children:\[)/,
+                // Goes after AlwaysTranslate's button when both are installed, whichever is patched first.
+                match: /(trailing:.{0,50}?\i\.Fragment,\{children:\[(?:[^,]{0,80}?\.renderTranslateButton\(\),)?)/,
                 replace: "$1$self.renderSummaryButton(),"
             }
         }
