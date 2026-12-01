@@ -112,22 +112,6 @@ export const discordCollectorEnv: CollectorEnv = {
     now: () => Date.now()
 };
 
-/** Zoom of the message list while collecting: half size fits twice the messages on screen, so each step covers more. */
-const COLLECT_ZOOM = "0.5";
-
-/** Shrinks the message list for collection and returns a function that restores it. */
-export function zoomOutChat(): () => void {
-    try {
-        const list = document.querySelector<HTMLElement>('[data-list-id="chat-messages"]');
-        if (!list) return () => {};
-        const previous = list.style.zoom;
-        list.style.zoom = COLLECT_ZOOM;
-        return () => { list.style.zoom = previous; };
-    } catch {
-        return () => {};
-    }
-}
-
 /** Brings the chat back to the newest messages after collection scrolled it up. */
 export function returnToPresent() {
     try {
