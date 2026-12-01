@@ -9,7 +9,7 @@ import { ChannelStore, GuildStore, openModal } from "@webpack/common";
 
 import { showToast, Toasts } from "../components/compat";
 import { SummaryResultModal } from "../components/SummaryResultModal";
-import { COLLECT_INTERVALS, DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
+import { DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
 import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSummaries, type SavedSummary, setStatus } from "../store";
 import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
@@ -46,7 +46,6 @@ async function collect(channelId: string, options: DashboardOptions) {
             signal: collection.signal,
             onProgress: count => setStatus({ collected: count }),
             targetCount: byCount ? options.messageCount : undefined,
-            intervalMs: COLLECT_INTERVALS[settings.store.collectSpeed] ?? COLLECT_INTERVALS.normal,
             countsToward: message => isConversation(message, options.includeBots, options.authorIds)
         });
     } finally {
