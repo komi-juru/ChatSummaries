@@ -13,7 +13,7 @@ import { DEFAULT_MODEL, getPromptForChannel, settings } from "../settings";
 import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSummaries, type SavedSummary, setStatus } from "../store";
 import { generateSummary, postWebhook } from "./api";
 import { collectByScrolling, CollectError } from "./collect";
-import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
+import { discordCollectorEnv, getDiscordLocale, makeLogContext, returnToPresent, zoomOutChat } from "./discord";
 import { type ChatMessage, formatLog, isConversation, latestMessages, selectMessages } from "./messages";
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments, wholeSpan } from "./prompt";
 
@@ -41,6 +41,7 @@ async function collect(channelId: string, options: DashboardOptions) {
     collection = new AbortController();
     setStatus({ phase: "collecting", collected: 0 });
     const byCount = options.mode === "count";
+    const restoreZoom = zoomOutChat();
     try {
         return await collectByScrolling(channelId, byCount ? 0 : Date.now() - options.rangeHours * 3_600_000, discordCollectorEnv, {
             signal: collection.signal,
@@ -49,6 +50,7 @@ async function collect(channelId: string, options: DashboardOptions) {
             countsToward: message => isConversation(message, options.includeBots, options.authorIds)
         });
     } finally {
+        restoreZoom();
         collection = null;
     }
 }
