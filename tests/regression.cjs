@@ -209,7 +209,7 @@ test("topic format groups the whole log by topic in one block", () => {
     const topics = buildPrompt({ ...base, format: "topics" });
     assert.match(topics, /FORMAT\nGroup the whole log by topic/);
     assert.doesNotMatch(topics, /For each time segment/);
-    assert.ok(topics.endsWith("grouped by topic as in the FORMAT above."));
+    assert.ok(topics.endsWith("grouped by topic as in the FORMAT above, oldest topic first."));
     assert.doesNotMatch(buildPrompt({ ...base, format: "topics", oneTimePrompt: "x", keepFormat: false }), /FORMAT\n/);
 
     const hour = 3600000, base0 = Date.UTC(2026, 0, 1);
