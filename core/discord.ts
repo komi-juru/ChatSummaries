@@ -77,6 +77,19 @@ function findChatScroller(): HTMLElement | null {
 /** Real message rows (placeholders shown while loading have no message id). */
 const MESSAGE_ROW = 'li[id^="chat-messages-"]';
 
+/** The id of the highest message row on screen, to tell whether scrolling actually moved. */
+function topVisibleRow(scroller: HTMLElement): string | null {
+    const viewTop = scroller.getBoundingClientRect().top;
+    for (const row of scroller.querySelectorAll<HTMLElement>(MESSAGE_ROW)) {
+        if (row.getBoundingClientRect().bottom > viewTop) return row.id;
+    }
+    return null;
+}
+
+/** Scroll steps in a row after which the same message was still at the top of the screen. */
+let stuckSteps = 0;
+let lastTopRow: string | null = null;
+
 export const discordCollectorEnv: CollectorEnv = {
     getLoaded(channelId) {
         const loaded = MessageStore.getMessages(channelId);
@@ -91,7 +104,17 @@ export const discordCollectorEnv: CollectorEnv = {
         const scroller = findChatScroller();
         if (!scroller) return "missing";
         const atTop = scroller.scrollTop <= 1;
-        if (atTop) {
+        // When images, videos or embeds above finish loading, Discord pushes the chat back down to keep the
+        // messages on screen in place, which can cancel out a step completely. If the top message has not
+        // changed for a few steps, jump to the top of what is loaded instead; those messages are already
+        // collected, and the top is where Discord loads older ones.
+        const topRow = topVisibleRow(scroller);
+        stuckSteps = !atTop && topRow !== null && topRow === lastTopRow ? stuckSteps + 1 : 0;
+        lastTopRow = topRow;
+        if (stuckSteps >= 2) {
+            stuckSteps = 0;
+            scroller.scrollTop = 0;
+        } else if (atTop) {
             // Setting scrollTop to 0 when it already is 0 changes nothing, so Discord would not load more.
             // Step down a little first so Discord always sees a move to the top.
             scroller.scrollTop = 1;
