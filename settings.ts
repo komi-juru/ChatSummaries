@@ -9,8 +9,8 @@ import { OptionType } from "@utils/types";
 
 import { ApiKeyInput, GeminiModelInput } from "./components/ApiKeyInput";
 import { ChannelSettings } from "./components/ChannelSettings";
-import { GithubLinkInjector } from "./components/GithubLinkInjector";
 import { GlobalPromptInput } from "./components/GlobalPromptInput";
+import { PluginLinks } from "./components/PluginLinks";
 
 export const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 
@@ -24,7 +24,7 @@ export interface ChannelConfig {
 export const settings = definePluginSettings({
     ui_githubLink: {
         type: OptionType.COMPONENT,
-        component: () => GithubLinkInjector()
+        component: () => PluginLinks({ pluginName: "ChatSummaries", repo: "https://github.com/komi-juru/chatsummaries" })
     },
     apiKey: {
         type: OptionType.COMPONENT,
