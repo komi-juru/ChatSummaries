@@ -149,6 +149,8 @@ One-line overview of the whole conversation.
 Rules:
 - No introduction, closing remarks, horizontal rules (---) or time headers (🕒).
 - Up to 8 topics, in the order they first came up: the oldest topic first, the most recent last. Merge everything said about one topic into one block, even if it came up again later.
+- Give each topic as many points as it needs: 2–6, more for long or busy discussions. Each point is a full sentence that says what was said, by whom and why, with the key details (names, numbers, reasons, examples), not a bare keyword.
+- Cover the flow of a discussion, not just its conclusion: the proposal, the main arguments or concerns, and how it ended.
 - Say who made important statements or decisions.
 - Skip small talk, greetings and filler.`);
     } else if (!freeForm) {
@@ -168,6 +170,8 @@ One-line summary of the segment.
 Rules:
 - No introduction, closing remarks or horizontal rules (---).
 - Up to 4 topics per segment, most important first. A quiet segment can be just its one-line summary.
+- Give each topic as many points as it needs: 2–5, more for long or busy discussions. Each point is a full sentence that says what was said, by whom and why, with the key details (names, numbers, reasons, examples), not a bare keyword.
+- Cover the flow of a discussion, not just its conclusion: the proposal, the main arguments or concerns, and how it ended.
 - Say who made important statements or decisions.
 - Skip small talk, greetings and filler.`);
     }
