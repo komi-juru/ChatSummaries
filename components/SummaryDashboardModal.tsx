@@ -8,7 +8,7 @@ import { Button } from "@components/Button";
 import { FormSwitch } from "@components/FormSwitch";
 import { classes } from "@utils/misc";
 import type { ModalAction, RenderModalProps } from "@vencord/discord-types";
-import { Modal, Slider, TextArea, TextInput, useEffect, useState } from "@webpack/common";
+import { Modal, Slider, TextArea, TextInput, useState } from "@webpack/common";
 
 import type { CollectWait } from "../core/collect";
 import { displayNameForUserId } from "../core/discord";
@@ -16,7 +16,7 @@ import { MESSAGE_COUNTS, TIME_RANGES } from "../core/prompt";
 import { PROVIDER_NAMES, providerConfig, selectedProvider } from "../core/providers";
 import { cancelCollection, openSavedSummary, runSummary } from "../core/run";
 import { settings } from "../settings";
-import { type DashboardOptions, dashboardOptions, failedRuns, getStatus, lastSummaries, useSummaryStatus } from "../store";
+import { type DashboardOptions, dashboardOptions, failedRuns, lastSummaries, useSummaryStatus } from "../store";
 import { ChoiceButtons, cl, Expandable, Section, toast } from "./ui";
 
 const USER_ID = /^\d{17,20}$/;
@@ -80,9 +80,6 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const failed = failedRuns.get(channelId);
     const lastSummary = lastSummaries.get(channelId);
 
-    // Closing the dashboard while collecting cancels the collection instead of leaving it running unseen.
-    useEffect(() => () => { if (getStatus().phase === "collecting") cancelCollection(); }, []);
-
     const addUser = () => {
         const id = userIdInput.trim();
         if (!USER_ID.test(id)) {
@@ -114,7 +111,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
         <Modal
             {...props}
             title="Summary Dashboard"
-            subtitle={collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages${wait && WAIT_TEXT[wait] ? ` (${WAIT_TEXT[wait]})` : ""}.` : undefined}
+            subtitle={collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages${wait && WAIT_TEXT[wait] ? ` (${WAIT_TEXT[wait]})` : ""}. You can close this and keep using Discord.` : undefined}
             notice={notice ? { message: notice, type: "critical" } : undefined}
             actions={actions}
         >
