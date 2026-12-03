@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ChannelStore, Constants, GuildMemberStore, GuildRoleStore, LocaleStore, MessageStore, RestAPI, UserStore } from "@webpack/common";
+import { ChannelStore, Constants, FluxDispatcher, GuildMemberStore, GuildRoleStore, LocaleStore, MessageStore, RestAPI, UserStore } from "@webpack/common";
 
 import { type HistorySource, RateLimitError } from "./collect";
 import type { ChatMessage, LogContext } from "./messages";
@@ -100,6 +100,33 @@ function fromApi(raw: ApiMessage): ChatMessage {
     };
 }
 
+/**
+ * Hands the people in fetched messages to Discord, the way it does when you scroll to old messages yourself:
+ * users it has never seen go into its user cache, and server nicknames are requested. Without this, mentions in
+ * the summary show a raw ID instead of a name until those messages are opened in the chat.
+ */
+const requestedMembers = new Set<string>();
+
+function shareUsers(channelId: string, raws: ApiMessage[]) {
+    const unknown = new Map<string, ApiUser>();
+    for (const raw of raws) {
+        for (const user of [raw.author, ...(raw.mentions ?? []), raw.referenced_message?.author]) {
+            if (user && !unknown.has(user.id) && !UserStore.getUser(user.id)) unknown.set(user.id, user);
+        }
+    }
+    for (const user of unknown.values()) FluxDispatcher.dispatch({ type: "USER_UPDATE", user });
+
+    const guildId = ChannelStore.getChannel(channelId)?.guild_id;
+    if (!guildId) return;
+    const ids = new Set(raws.flatMap(raw => [raw.author?.id, ...(raw.mentions ?? []).map(user => user.id)]));
+    // Each member is requested once; the answer arrives shortly after over Discord's own connection.
+    const missing = [...ids].filter((id): id is string => !!id && !GuildMemberStore.isMember(guildId, id) && !requestedMembers.has(`${guildId}:${id}`));
+    for (const id of missing) requestedMembers.add(`${guildId}:${id}`);
+    for (let i = 0; i < missing.length; i += 100) {
+        FluxDispatcher.dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [guildId], userIds: missing.slice(i, i + 100) });
+    }
+}
+
 export const discordHistory: HistorySource = {
     async fetchPage(channelId, before, limit) {
         try {
@@ -107,7 +134,13 @@ export const discordHistory: HistorySource = {
                 url: Constants.Endpoints.MESSAGES(channelId),
                 query: before ? { limit, before } : { limit }
             });
-            return (res.body as ApiMessage[]).map(fromApi);
+            const raws = res.body as ApiMessage[];
+            try {
+                shareUsers(channelId, raws);
+            } catch {
+                // Names are a nicety; never let them break collection.
+            }
+            return raws.map(fromApi);
         } catch (error: any) {
             if (error?.status === 429) throw new RateLimitError((Number(error.body?.retry_after) || 1) * 1000);
             throw new Error(error?.body?.message ?? error?.message ?? `HTTP ${error?.status ?? "error"}`);
