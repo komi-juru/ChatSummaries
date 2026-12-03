@@ -42,7 +42,7 @@ export function useSummaryStatus(): SummaryStatus {
     return current;
 }
 
-/** Messages kept after a failed summary so Retry does not have to scroll through the channel again. */
+/** Messages kept after a failed summary so Retry does not have to collect them again. */
 export interface FailedRun {
     messages: ChatMessage[];
     collectedAt: number;

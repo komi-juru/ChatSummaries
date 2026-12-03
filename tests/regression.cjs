@@ -34,7 +34,7 @@ function load(relative) {
     return module.exports;
 }
 
-const { collectByScrolling, CollectError } = load("core/collect.ts");
+const { collectHistory, CollectError, RateLimitError, PAGE_SIZE } = load("core/collect.ts");
 const { selectMessages, latestMessages, isConversation, describeForSummary, getMessageTime } = load("core/messages.ts");
 const { PeopleTags, mentionsToNames } = load("core/people.ts");
 const { splitIntoSegments, splitBySpan, wholeSpan, isSegmentHeader, buildChatLog, buildPrompt, languageName, parseTopic, formatWebhookDescription } = load("core/prompt.ts");
@@ -45,99 +45,24 @@ const msg = (id, time, extra = {}) => ({ id, timestamp: time, content: `message 
 const nameOf = author => author?.username ?? "?";
 const ctx = { nameOf };
 
-/** A fake Discord that loads `pageSize` older messages each time the chat is scrolled to the top. */
-function fakeDiscord({ history, pageSize = 2, channel = "c1", scroller = true }) {
-    let loaded = history.slice(-pageSize);
+/** A fake Discord API: pages newest first, over `history` (oldest first). */
+function fakeSource(history) {
     let time = NOW;
-    const env = {
-        channel,
-        scrolls: 0,
-        getLoaded: () => ({ messages: loaded, hasMoreBefore: loaded.length < history.length }),
-        getSelectedChannelId: () => env.channel,
-        // Each page is one screen tall in this fake, so every scroll reaches the top and loads the next page.
-        scrollUp() {
-            if (!scroller) return "missing";
-            env.scrolls++;
-            loaded = history.slice(-Math.min(history.length, loaded.length + pageSize));
-            return "top";
+    const source = {
+        requests: 0,
+        sleeps: [],
+        async fetchPage(_channel, before, limit) {
+            source.requests++;
+            const end = before ? history.findIndex(m => m.id === before) : history.length;
+            return history.slice(Math.max(0, end - limit), end).reverse();
         },
-        now: () => time,
-        advance(ms) { time += ms; }
+        async sleep(ms) { source.sleeps.push(ms); time += ms; },
+        now: () => time
     };
-    return env;
+    return source;
 }
 
-const fast = { intervalMs: 1 };
-
-test("collection scrolls until the cutoff is loaded, then stops", async () => {
-    const history = Array.from({ length: 10 }, (_, i) => msg(`m${i}`, NOW - (10 - i) * HOUR));
-    const env = fakeDiscord({ history });
-    const result = await collectByScrolling("c1", NOW - 5.5 * HOUR, env, fast);
-    assert.equal(result.complete, true);
-    assert.ok(result.messages.some(m => getMessageTime(m) < NOW - 5.5 * HOUR), "loads one page past the cutoff");
-    assert.ok(env.scrolls < 5, "does not keep scrolling once the cutoff is reached");
-});
-
-test("collection does not scroll at all when enough history is already loaded", async () => {
-    const history = [msg("old", NOW - 30 * HOUR), msg("new", NOW - HOUR)];
-    const env = fakeDiscord({ history, pageSize: 2 });
-    const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, fast);
-    assert.equal(env.scrolls, 0);
-    assert.deepEqual(result.messages.map(m => m.id), ["old", "new"]);
-});
-
-test("collection stops at the top of the channel", async () => {
-    const history = [msg("a", NOW - 3 * HOUR), msg("b", NOW - 2 * HOUR), msg("c", NOW - HOUR)];
-    const result = await collectByScrolling("c1", NOW - 24 * HOUR, fakeDiscord({ history, pageSize: 1 }), fast);
-    assert.equal(result.complete, true);
-    assert.equal(result.messages.length, 3);
-});
-
-test("collection stops when nothing new loads, even without hasMoreBefore", async () => {
-    const env = fakeDiscord({ history: [msg("a", NOW - HOUR)] });
-    env.getLoaded = () => ({ messages: [msg("a", NOW - HOUR)] });
-    const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, { ...fast, idleTicks: 3 });
-    assert.equal(result.complete, true);
-    assert.equal(result.messages.length, 1);
-});
-
-test("switching channels stops collection instead of summarizing a partial log", async () => {
-    const history = Array.from({ length: 20 }, (_, i) => msg(`m${i}`, NOW - (20 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 1 });
-    const scroll = env.scrollUp;
-    env.scrollUp = () => { if (env.scrolls === 2) env.channel = "other"; return scroll(); };
-    await assert.rejects(collectByScrolling("c1", NOW - 24 * HOUR, env, fast), error => error instanceof CollectError && error.reason === "channel_changed");
-});
-
-test("cancelling stops collection", async () => {
-    const history = Array.from({ length: 50 }, (_, i) => msg(`m${i}`, NOW - (50 - i) * HOUR));
-    const controller = new AbortController();
-    const promise = collectByScrolling("c1", NOW - 48 * HOUR, fakeDiscord({ history, pageSize: 1 }), { intervalMs: 5, signal: controller.signal });
-    setTimeout(() => controller.abort(), 12);
-    await assert.rejects(promise, error => error.reason === "cancelled");
-});
-
-test("a missing chat scroller stops collection with an explanation", async () => {
-    const history = Array.from({ length: 5 }, (_, i) => msg(`m${i}`, NOW - (5 - i) * HOUR));
-    await assert.rejects(collectByScrolling("c1", NOW - 24 * HOUR, fakeDiscord({ history, scroller: false }), fast), error => error.reason === "no_scroller");
-});
-
-test("the time cap returns what was collected and marks it incomplete", async () => {
-    const history = Array.from({ length: 100 }, (_, i) => msg(`m${i}`, NOW - (100 - i) * 60_000));
-    const env = fakeDiscord({ history, pageSize: 1 });
-    const scroll = env.scrollUp;
-    env.scrollUp = () => { env.advance(60_000); return scroll(); };
-    const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, { ...fast, maxDurationMs: 5 * 60_000 });
-    assert.equal(result.complete, false);
-    assert.ok(result.messages.length > 0 && result.messages.length < 100);
-});
-
-test("progress reports the number of messages collected", async () => {
-    const history = [msg("a", NOW - 3 * HOUR), msg("b", NOW - 2 * HOUR), msg("c", NOW - HOUR)];
-    const counts = [];
-    await collectByScrolling("c1", NOW - 24 * HOUR, fakeDiscord({ history, pageSize: 1 }), { ...fast, onProgress: count => counts.push(count) });
-    assert.deepEqual(counts.slice(0, 3), [1, 2, 3]);
-});
+const many = (count, extra = () => ({})) => Array.from({ length: count }, (_, i) => msg(`m${String(i).padStart(4, "0")}`, NOW - (count - i) * 60_000, extra(i)));
 
 test("message selection applies the time range and user filter and sorts oldest first", () => {
     const messages = [
@@ -263,23 +188,6 @@ test("webhook text highlights topics and never exceeds the embed limit or leaves
     assert.ok(long.endsWith("…"));
 });
 
-test("message-count mode stops scrolling once enough messages are collected", async () => {
-    const history = Array.from({ length: 40 }, (_, i) => msg(`m${i}`, NOW - (40 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 5 });
-    const result = await collectByScrolling("c1", 0, env, { ...fast, targetCount: 12 });
-    assert.equal(result.complete, true);
-    assert.ok(result.messages.length >= 12 && result.messages.length < 40);
-    assert.equal(env.scrolls, 2);
-    assert.deepEqual(latestMessages(selectMessages(result.messages, 0), 12).map(m => m.id), history.slice(-12).map(m => m.id));
-});
-
-test("message-count mode with fewer messages than asked ends at the top of the channel", async () => {
-    const history = [msg("a", NOW - 2 * HOUR), msg("b", NOW - HOUR)];
-    const result = await collectByScrolling("c1", 0, fakeDiscord({ history, pageSize: 1 }), { ...fast, targetCount: 500 });
-    assert.equal(result.complete, true);
-    assert.equal(result.messages.length, 2);
-});
-
 test("span segments cover the oldest to the newest message, at most four, with dates across days", () => {
     const short = splitBySpan([msg("a", NOW - HOUR), msg("b", NOW)]);
     assert.equal(short.length, 1);
@@ -294,100 +202,11 @@ test("span segments cover the oldest to the newest message, at most four, with d
     assert.equal(splitBySpan([msg("only", NOW)])[0].messages.length, 1);
 });
 
-test("collection waits while Discord is loading instead of scrolling again or giving up", async () => {
-    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 2 });
-    // Every scroll triggers a slow load: Discord reports loading for 15 ticks before the older page appears.
-    let loadingTicks = 0, pending = false;
-    const scroll = env.scrollUp, getLoaded = env.getLoaded;
-    env.scrollUp = () => { assert.equal(pending, false, "must not scroll while loading"); pending = true; loadingTicks = 15; return "top"; };
-    env.getLoaded = channel => {
-        if (pending && --loadingTicks <= 0) { pending = false; scroll(); env.scrolls--; }
-        return { ...getLoaded(channel), loading: pending };
-    };
-    const result = await collectByScrolling("c1", 0, env, { ...fast, idleTicks: 5, targetCount: 6 });
-    assert.equal(result.messages.length, 6);
-});
-
 test("segment headers are recognized and set apart in webhook text", () => {
     assert.equal(isSegmentHeader("🕒 12:00–15:00 (10 messages)"), true);
     assert.equal(isSegmentHeader("■ [Plans]"), false);
     const text = formatWebhookDescription("🕒 06:00–12:00 (2 messages)\nQuiet\n🕒 12:00–18:00 (5 messages)\nBusy", 7);
     assert.match(text, /Quiet\n\n\*\*🕒 12:00–18:00 \(5 messages\)\*\*\nBusy/);
-});
-
-test("after a load finishes, collection waits one more step before scrolling again", async () => {
-    const history = Array.from({ length: 4 }, (_, i) => msg(`m${i}`, NOW - (4 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 1 });
-    const events = [];
-    let loadingTicks = 0;
-    const scroll = env.scrollUp, getLoaded = env.getLoaded;
-    env.scrollUp = () => { events.push("scroll"); loadingTicks = 2; return "top"; };
-    env.getLoaded = channel => {
-        const loading = loadingTicks > 0;
-        if (loading && --loadingTicks === 0) { scroll(); env.scrolls--; }
-        events.push(loading ? "loading" : "ready");
-        return { ...getLoaded(channel), loading };
-    };
-    await collectByScrolling("c1", 0, env, { ...fast, targetCount: 4 });
-    // Pattern per page: scroll, loading ticks, one settling "ready" tick without a scroll, then the next scroll.
-    const afterFirstLoad = events.slice(events.indexOf("loading"));
-    const firstReady = afterFirstLoad.indexOf("ready");
-    assert.equal(afterFirstLoad[firstReady + 1], "ready", `events: ${events.join(",")}`);
-});
-
-test("collection scrolls a screen at a time and only counts idle time at the top", async () => {
-    // Each loaded page is 5 screens tall: 4 "moved" steps through rendered messages, then the top loads the next page.
-    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
-    let loaded = history.slice(-2), screensLeft = 4;
-    const steps = [];
-    const env = {
-        getLoaded: () => ({ messages: loaded, hasMoreBefore: loaded.length < history.length }),
-        getSelectedChannelId: () => "c1",
-        scrollUp() {
-            if (screensLeft > 0) { screensLeft--; steps.push("moved"); return "moved"; }
-            loaded = history.slice(-Math.min(history.length, loaded.length + 2));
-            screensLeft = 4;
-            steps.push("top");
-            return "top";
-        },
-        now: () => NOW
-    };
-    // idleTicks is smaller than the screens per page: moving through a page must not count as idle.
-    const result = await collectByScrolling("c1", 0, env, { ...fast, idleTicks: 3 });
-    assert.equal(result.messages.length, 6);
-    assert.deepEqual(steps.slice(0, 5), ["moved", "moved", "moved", "moved", "top"]);
-});
-
-test("collection waits until messages appear on screen before scrolling further", async () => {
-    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 2 });
-    // After every scroll the screen stays blank for 3 checks before the messages are drawn.
-    let blankChecks = 0, scrolledWhileBlank = false;
-    const scroll = env.scrollUp;
-    env.scrollUp = () => { if (blankChecks > 0) scrolledWhileBlank = true; blankChecks = 3; return scroll(); };
-    env.isRendered = () => blankChecks-- <= 0;
-    const result = await collectByScrolling("c1", 0, env, { ...fast, idleTicks: 2 });
-    assert.equal(scrolledWhileBlank, false);
-    assert.equal(result.messages.length, 6, "blank screens do not count as the end of the channel");
-});
-
-test("a screen that never looks drawn does not block collection forever", async () => {
-    const history = Array.from({ length: 4 }, (_, i) => msg(`m${i}`, NOW - (4 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 2 });
-    let checks = 0;
-    env.isRendered = () => { checks++; return false; };
-    const result = await collectByScrolling("c1", 0, env, { ...fast, targetCount: 8, idleTicks: 3 });
-    assert.equal(result.messages.length, 4);
-    assert.ok(checks <= 2 * 15 + 2, `stops checking an unreadable screen (checked ${checks} times)`);
-});
-
-test("an error in a later collection step ends collection instead of hanging", async () => {
-    const history = Array.from({ length: 10 }, (_, i) => msg(`m${i}`, NOW - (10 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 1 });
-    const scroll = env.scrollUp;
-    env.scrollUp = () => { if (env.scrolls === 2) throw new Error("layout changed"); return scroll(); };
-    await assert.rejects(collectByScrolling("c1", 0, env, fast), /layout changed/);
 });
 
 test("system messages are always left out; bots only when not wanted or not picked", () => {
@@ -401,18 +220,6 @@ test("system messages are always left out; bots only when not wanted or not pick
     assert.deepEqual(kept(false), ["reply", "human", "untyped"]);
     assert.deepEqual(kept(true), ["reply", "bot", "human", "untyped"]);
     assert.deepEqual(kept(false, new Set(["9"])), ["reply", "bot", "human", "untyped"]);
-});
-
-test("message-count mode counts only conversation messages toward the target", async () => {
-    // Every other message is from a bot: reaching 4 conversation messages needs 8 loaded messages.
-    const history = Array.from({ length: 12 }, (_, i) => msg(`m${i}`, NOW - (12 - i) * HOUR, i % 2 ? { author: { id: "9", username: "bot", bot: true } } : {}));
-    const counts = [];
-    const result = await collectByScrolling("c1", 0, fakeDiscord({ history, pageSize: 2 }), {
-        ...fast, targetCount: 4, countsToward: m => isConversation(m, false), onProgress: count => counts.push(count)
-    });
-    assert.equal(result.messages.filter(m => isConversation(m, false)).length, 4);
-    assert.equal(result.messages.length, 8);
-    assert.equal(counts.at(-1), 4);
 });
 
 test("people are tagged in the log and tags in the summary become mentions", () => {
@@ -433,25 +240,73 @@ test("webhook topic lines show names, since mentions do not work in code blocks"
     assert.match(text, /- <@1> said hi/);
 });
 
-test("collection keeps going when Discord's loading flag gets stuck", async () => {
-    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
-    const env = fakeDiscord({ history, pageSize: 1 });
-    // The first request for older messages hangs: the flag stays on until the chat is nudged and asked again.
-    let stuck = true;
-    const getLoaded = env.getLoaded;
-    env.getLoaded = () => ({ ...getLoaded(), loading: stuck });
-    env.nudge = () => { env.nudges = (env.nudges ?? 0) + 1; stuck = false; };
-    const waits = [];
-    const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, { ...fast, onWait: wait => waits.push(wait) });
-    assert.equal(result.messages.length, 6, "collects everything after the retry");
-    assert.equal(env.nudges, 1);
-    assert.deepEqual(waits.slice(0, 2), ["loading", "retrying"]);
+
+test("collection pages back until the cutoff, oldest first, with a pause between requests", async () => {
+    const history = many(200);
+    const source = fakeSource(history);
+    const cutoff = getMessageTime(history[120]);
+    const result = await collectHistory("c1", cutoff, source);
+    assert.equal(result.complete, true);
+    assert.equal(source.requests, 2, "stops once a page reaches past the cutoff");
+    assert.ok(result.messages.every((m, i, all) => i === 0 || getMessageTime(all[i - 1]) <= getMessageTime(m)), "oldest first");
+    assert.ok(source.sleeps.every(ms => ms >= 1000), "at least a second between requests");
 });
 
-test("a loading flag that never clears does not stall collection forever", async () => {
-    const env = fakeDiscord({ history: [msg("a", NOW - 2 * HOUR), msg("b", NOW - HOUR)], pageSize: 1 });
-    env.getLoaded = () => ({ messages: [msg("b", NOW - HOUR)], loading: true });
-    env.nudge = () => {};
-    const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, { ...fast, idleTicks: 3 });
-    assert.equal(result.complete, false, "reported as stopped early, not as the start of the channel");
+test("collection ends at the start of the channel", async () => {
+    const source = fakeSource(many(120));
+    const result = await collectHistory("c1", 0, source);
+    assert.equal(result.complete, true);
+    assert.equal(result.messages.length, 120);
+    assert.equal(source.requests, 3, "the short last page means there is nothing older");
+});
+
+test("message-count mode counts only conversation messages toward the target", async () => {
+    const history = many(300, i => i % 2 ? { author: { id: "9", username: "bot", bot: true } } : {});
+    const counts = [];
+    const result = await collectHistory("c1", 0, fakeSource(history), {
+        targetCount: 60, countsToward: m => isConversation(m, false), onProgress: count => counts.push(count)
+    });
+    assert.ok(result.messages.filter(m => isConversation(m, false)).length >= 60);
+    assert.equal(result.messages.length, 150, "stops after the page that reached the target");
+    assert.deepEqual(counts, [25, 50, 75]);
+});
+
+test("rate limits wait as long as Discord asks and are not failures", async () => {
+    const source = fakeSource(many(60));
+    const fetch = source.fetchPage;
+    let limited = 0;
+    source.fetchPage = (...args) => limited++ < 4 ? Promise.reject(new RateLimitError(3000)) : fetch(...args);
+    const waits = [];
+    const result = await collectHistory("c1", 0, source, { onWait: wait => waits.push(wait) });
+    assert.equal(result.messages.length, 60);
+    assert.equal(result.complete, true);
+    assert.ok(source.sleeps.filter(ms => ms === 3000).length === 4);
+    assert.ok(waits.includes("rateLimited"));
+});
+
+test("failed requests are retried, and repeated failures return what was collected", async () => {
+    const source = fakeSource(many(200));
+    const fetch = source.fetchPage;
+    let calls = 0;
+    source.fetchPage = (...args) => ++calls === 2 || calls >= 4 ? Promise.reject(new Error("offline")) : fetch(...args);
+    const result = await collectHistory("c1", 0, source);
+    assert.equal(result.complete, false);
+    assert.equal(result.messages.length, 100, "keeps the pages that loaded");
+
+    const empty = fakeSource([]);
+    empty.fetchPage = () => Promise.reject(new Error("offline"));
+    await assert.rejects(collectHistory("c1", 0, empty), error => error instanceof CollectError && /offline/.test(error.message));
+});
+
+test("cancelling and the time cap stop collection", async () => {
+    const controller = new AbortController();
+    const source = fakeSource(many(500));
+    const fetch = source.fetchPage;
+    source.fetchPage = (...args) => { if (source.requests === 2) controller.abort(); return fetch(...args); };
+    await assert.rejects(collectHistory("c1", 0, source, { signal: controller.signal }), error => error instanceof CollectError && /cancelled/.test(error.message));
+
+    const slow = fakeSource(many(500));
+    const result = await collectHistory("c1", 0, slow, { maxDurationMs: 2500 });
+    assert.equal(result.complete, false);
+    assert.equal(result.messages.length, 150);
 });

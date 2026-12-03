@@ -41,5 +41,3 @@
 .vc-chatsummaries-expandable-icon { flex-shrink: 0; }
 .vc-chatsummaries-expandable-content { padding: 0.5em 1em 1em; }
 
-/* While collecting, message attachments and embeds are not rendered, so they are not loaded either. */
-body.vc-chatsummaries-collecting [data-list-id="chat-messages"] [id^="message-accessories-"] { display: none !important; }

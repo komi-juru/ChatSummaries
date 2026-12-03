@@ -12,8 +12,8 @@ import { toast } from "../components/ui";
 import { getPromptForChannel, settings } from "../settings";
 import { type CollectMode, type DashboardOptions, failedRuns, getStatus, lastSummaries, type SavedSummary, setStatus } from "../store";
 import { generateSummary, postWebhook, requestFor, webhookGuildId } from "./api";
-import { collectByScrolling, CollectError } from "./collect";
-import { discordCollectorEnv, displayNameForUserId, getDiscordLocale, makeLogContext, returnToPresent } from "./discord";
+import { CollectError, collectHistory } from "./collect";
+import { discordHistory, displayNameForUserId, getDiscordLocale, makeLogContext } from "./discord";
 import { type ChatMessage, formatLog, isConversation, latestMessages, selectMessages } from "./messages";
 import { mentionsToNames, PeopleTags } from "./people";
 import { buildChatLog, buildPrompt, formatWebhookDescription, languageName, splitBySpan, splitIntoSegments, wholeSpan } from "./prompt";
@@ -39,29 +39,23 @@ function saveTxt(channelId: string, messages: ChatMessage[]) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const COLLECTING_CLASS = "vc-chatsummaries-collecting";
-
 async function collect(channelId: string, options: DashboardOptions) {
     collection = new AbortController();
     setStatus({ phase: "collecting", collected: 0, wait: undefined });
     const byCount = options.mode === "count";
-    // Hide images, videos, GIFs and embeds while scrolling: they are not summarized anyway, and loading them
-    // slows the scroll down and makes the chat jump as they appear.
-    document.body.classList.add(COLLECTING_CLASS);
     try {
-        return await collectByScrolling(channelId, byCount ? 0 : Date.now() - options.rangeHours * 3_600_000, discordCollectorEnv, {
+        return await collectHistory(channelId, byCount ? 0 : Date.now() - options.rangeHours * 3_600_000, discordHistory, {
             signal: collection.signal,
             onProgress: count => setStatus({ collected: count }),
             onWait: wait => {
                 setStatus({ wait });
-                if (wait === "retrying") logger.info("Discord stopped answering while loading older messages; nudging the chat to ask again.");
+                if (wait !== "fetching") logger.info(`Collecting: ${wait}`);
             },
             targetCount: byCount ? options.messageCount : undefined,
             countsToward: message => isConversation(message, options.includeBots, options.authorIds)
         });
     } finally {
         collection = null;
-        document.body.classList.remove(COLLECTING_CLASS);
     }
 }
 
@@ -126,7 +120,6 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             result = await collect(channelId, options);
         } catch (error) {
             setStatus({ phase: "idle" });
-            returnToPresent();
             const message = error instanceof CollectError ? error.message : `Collection failed: ${(error as Error)?.message ?? error}`;
             return toast(message, "critical");
         }
@@ -138,17 +131,15 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             : selectMessages(conversation, collectedAt - rangeHours * 3_600_000, options.authorIds);
         if (!messages.length) {
             setStatus({ phase: "idle" });
-            returnToPresent();
             const scope = mode === "count" ? `the last ${options.messageCount} messages` : "this time range";
             return toast(options.authorIds.size ? `No messages from the selected users in ${scope}.` : `No messages found in ${scope}.`);
         }
-        if (!result.complete) toast(`Collection stopped early (time limit, or Discord stopped loading older messages). Summarizing the ${messages.length} messages collected.`);
+        if (!result.complete) toast(`Collection stopped early (time limit, or Discord kept failing to load messages). Summarizing the ${messages.length} messages collected.`);
         if (options.autoSaveTxt) saveTxt(channelId, messages);
     }
 
     setStatus({ phase: "summarizing" });
     closeDashboard();
-    if (!retry) setTimeout(returnToPresent, 150);
 
     try {
         const segments = options.format === "topics" ? wholeSpan(messages)

@@ -17,6 +17,8 @@ export interface ChatMessage {
     sticker_items?: unknown[];
     stickerItems?: unknown[];
     messageReference?: { message_id?: string; } | null;
+    /** Author of the replied-to message, when it came with this one. */
+    referencedAuthor?: ChatMessage["author"] | null;
 }
 
 export type NameResolver = (author: ChatMessage["author"]) => string;
@@ -92,7 +94,8 @@ export function describeForSummary(message: ChatMessage, context: LogContext, in
     if (!text) return null;
 
     const repliedTo = message.messageReference?.message_id;
-    const replyName = repliedTo && (inLog.has(repliedTo) ? context.nameOf(inLog.get(repliedTo)!.author) : context.replyAuthor?.(repliedTo));
+    const replyName = repliedTo && (inLog.has(repliedTo) ? context.nameOf(inLog.get(repliedTo)!.author)
+        : message.referencedAuthor ? context.nameOf(message.referencedAuthor) : context.replyAuthor?.(repliedTo));
     return `${context.nameOf(message.author)}: ${replyName ? `(↪ ${replyName}) ` : ""}${text}`;
 }
 

@@ -61,10 +61,9 @@ function useDashboardOptions() {
 }
 
 const WAIT_TEXT: Record<CollectWait, string> = {
-    scrolling: "scrolling",
-    loading: "waiting for Discord to load older messages",
-    rendering: "waiting for messages to appear",
-    retrying: "Discord is slow, asking again"
+    fetching: "",
+    rateLimited: "Discord asked to slow down, waiting",
+    retrying: "a request failed, trying again"
 };
 
 export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps & { channelId: string; }) {
@@ -81,7 +80,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
     const failed = failedRuns.get(channelId);
     const lastSummary = lastSummaries.get(channelId);
 
-    // Closing the dashboard while collecting cancels the collection instead of leaving it scrolling unseen.
+    // Closing the dashboard while collecting cancels the collection instead of leaving it running unseen.
     useEffect(() => () => { if (getStatus().phase === "collecting") cancelCollection(); }, []);
 
     const addUser = () => {
@@ -115,15 +114,15 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
         <Modal
             {...props}
             title="Summary Dashboard"
-            subtitle={collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages${wait && wait !== "scrolling" ? ` (${WAIT_TEXT[wait]})` : ""}. Stay in this channel until it finishes.` : undefined}
+            subtitle={collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages${wait && WAIT_TEXT[wait] ? ` (${WAIT_TEXT[wait]})` : ""}.` : undefined}
             notice={notice ? { message: notice, type: "critical" } : undefined}
             actions={actions}
         >
             <Section
                 title="Collect"
                 description={byCount
-                    ? "Scroll up until this many of the latest messages are collected."
-                    : "Scroll up and collect every message from this period."}
+                    ? "Collect this many of the latest messages."
+                    : "Collect every message from this period."}
             >
                 <ChoiceButtons value={options.mode} onChange={mode => update({ mode })} disabled={busy}
                     options={[{ value: "count", label: "Message Count" }, { value: "time", label: "Time Range" }]} />
