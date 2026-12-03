@@ -20,12 +20,17 @@ export interface CollectorEnv {
      * (where Discord loads older messages), "missing" when the chat scroller cannot be found.
      */
     scrollUp(): ScrollResult;
+    /** Scrolls down a little, like a person nudging the wheel, so Discord notices the next move to the top again. */
+    nudge?(): void;
     /** Whether real messages (not blank space or loading placeholders) are shown at the top of the chat. */
     isRendered?(): boolean;
     now(): number;
 }
 
 export type ScrollResult = "moved" | "top" | "missing";
+
+/** What collection is doing right now, shown while it runs. */
+export type CollectWait = "scrolling" | "loading" | "rendering" | "retrying";
 
 export type CollectFailure = "cancelled" | "channel_changed" | "no_scroller";
 
@@ -41,12 +46,14 @@ export class CollectError extends Error {
 
 export interface CollectResult {
     messages: ChatMessage[];
-    /** False when collection stopped at the time cap before reaching the start of the range. */
+    /** False when collection stopped early: at the time cap, or because Discord stopped loading older messages. */
     complete: boolean;
 }
 
 export interface CollectOptions {
     onProgress?(count: number): void;
+    /** Called when what collection is waiting for changes. */
+    onWait?(wait: CollectWait): void;
     signal?: AbortSignal;
     intervalMs?: number;
     /** Stop after this long even if older messages remain. */
@@ -62,11 +69,16 @@ export interface CollectOptions {
 const MISSING_SCROLLER_TICKS = 3;
 /** Give up waiting for the screen after this many steps, so a layout we cannot read never blocks collection. */
 const MAX_RENDER_WAIT_TICKS = 15;
+/**
+ * Stop trusting Discord's "loading" flag after this many steps (about 8s): when a request for older messages is
+ * dropped or rate limited, the flag can stay on and collection would wait forever without scrolling.
+ */
+const MAX_LOADING_TICKS = 20;
 
 export function collectByScrolling(channelId: string, cutoff: number, env: CollectorEnv, options: CollectOptions = {}): Promise<CollectResult> {
     // One screen every 0.4s. At the top, 40 steps without anything new (about 16s) end collection.
     const { onProgress, signal, intervalMs = 400, maxDurationMs = 300_000, idleTicks = 40, targetCount = Infinity } = options;
-    const { countsToward = () => true } = options;
+    const { countsToward = () => true, onWait } = options;
     const collected = new Map<string, ChatMessage>();
     let counted = 0;
     const startedAt = env.now();
@@ -76,6 +88,15 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
     let atTop = true;
     let renderWait = 0;
     let renderTimeouts = 0;
+    let loadingTicks = 0;
+    let loadingStuckOnce = false;
+    /** After a nudge, the next step scrolls back up even though Discord may still say it is loading. */
+    let retryScroll = false;
+    let lastWait: CollectWait | undefined;
+    const report = (wait: CollectWait) => {
+        if (wait !== lastWait) onWait?.(wait);
+        lastWait = wait;
+    };
 
     return new Promise((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -103,7 +124,15 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
         const step = () => {
             if (env.getSelectedChannelId() !== channelId) return finish(new CollectError("channel_changed"));
 
-            const { messages, hasMoreBefore, loading } = env.getLoaded(channelId);
+            const loaded = env.getLoaded(channelId);
+            const { messages, hasMoreBefore } = loaded;
+            loadingTicks = loaded.loading ? loadingTicks + 1 : 0;
+            const loadingStuck = loadingTicks >= MAX_LOADING_TICKS;
+            if (loadingStuck) {
+                loadingTicks = 0;
+                loadingStuckOnce = true;
+            }
+            const loading = Boolean(loaded.loading);
             let added = false;
             for (const message of messages) {
                 if (!collected.has(message.id)) {
@@ -116,13 +145,15 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
             const rendered = renderTimeouts >= 2 || (env.isRendered?.() ?? true);
             // Only waiting at the top, with nothing loading and the screen drawn, counts toward giving up.
             // Scrolling through loaded messages or waiting for Discord to answer or draw does not.
-            idle = added ? 0 : loading || !atTop || !rendered ? idle : idle + 1;
+            idle = added ? 0 : (loading && !loadingStuckOnce) || !atTop || !rendered ? idle : idle + 1;
             onProgress?.(counted);
 
             const reachedCutoff = cutoff > 0 && messages.length > 0 && getMessageTime(messages[0]) < cutoff;
-            if (reachedCutoff || counted >= targetCount || hasMoreBefore === false || idle >= idleTicks) {
+            if (reachedCutoff || counted >= targetCount || hasMoreBefore === false) {
                 return finish({ messages: [...collected.values()], complete: true });
             }
+            // Giving up at the top is only trusted as "no older messages" when Discord's loading state was reliable.
+            if (idle >= idleTicks) return finish({ messages: [...collected.values()], complete: !loadingStuckOnce });
             if (env.now() - startedAt >= maxDurationMs) {
                 return finish({ messages: [...collected.values()], complete: false });
             }
@@ -134,8 +165,16 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
             // Only scroll on once the messages on screen have actually appeared.
             const waitingForScreen = !rendered && ++renderWait < MAX_RENDER_WAIT_TICKS;
             if (!rendered && !waitingForScreen) renderTimeouts++;
-            if (!loading && !settling && !waitingForScreen) {
+            if (loadingStuck && env.nudge) {
+                // Discord says it is still loading but nothing has arrived for a while: nudge the chat down,
+                // and the next step scrolls back to the top, which asks Discord for older messages again.
+                report("retrying");
+                env.nudge();
+                retryScroll = true;
+            } else if (retryScroll || (!loading && !settling && !waitingForScreen)) {
+                retryScroll = false;
                 renderWait = 0;
+                report("scrolling");
                 const scrolled = env.scrollUp();
                 if (scrolled === "missing") {
                     if (++missingScroller >= MISSING_SCROLLER_TICKS) return finish(new CollectError("no_scroller"));
@@ -143,6 +182,8 @@ export function collectByScrolling(channelId: string, cutoff: number, env: Colle
                     missingScroller = 0;
                     atTop = scrolled === "top";
                 }
+            } else {
+                report(loading || settling ? "loading" : "rendering");
             }
 
             timer = setTimeout(tick, intervalMs);

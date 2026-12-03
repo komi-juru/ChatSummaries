@@ -126,6 +126,12 @@ export const discordCollectorEnv: CollectorEnv = {
         scroller.dispatchEvent(new Event("scroll"));
         return atTop ? "top" : "moved";
     },
+    nudge() {
+        const scroller = findChatScroller();
+        if (!scroller) return;
+        scroller.scrollTop += Math.min(400, scroller.clientHeight / 2);
+        scroller.dispatchEvent(new Event("scroll"));
+    },
     isRendered() {
         const scroller = findChatScroller();
         if (!scroller) return true;

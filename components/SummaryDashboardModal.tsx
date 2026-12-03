@@ -10,6 +10,7 @@ import { classes } from "@utils/misc";
 import type { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { Modal, Slider, TextArea, TextInput, useEffect, useState } from "@webpack/common";
 
+import type { CollectWait } from "../core/collect";
 import { displayNameForUserId } from "../core/discord";
 import { MESSAGE_COUNTS, TIME_RANGES } from "../core/prompt";
 import { PROVIDER_NAMES, providerConfig, selectedProvider } from "../core/providers";
@@ -59,9 +60,16 @@ function useDashboardOptions() {
     return [options, update] as const;
 }
 
+const WAIT_TEXT: Record<CollectWait, string> = {
+    scrolling: "scrolling",
+    loading: "waiting for Discord to load older messages",
+    rendering: "waiting for messages to appear",
+    retrying: "Discord is slow, asking again"
+};
+
 export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps & { channelId: string; }) {
     const [options, update] = useDashboardOptions();
-    const { phase, collected } = useSummaryStatus();
+    const { phase, collected, wait } = useSummaryStatus();
     const [userIdInput, setUserIdInput] = useState("");
     settings.use(["summaryEngine", "apiKey", "deepseekApiKey", "openaiApiKey"]);
     const engine = selectedProvider();
@@ -107,7 +115,7 @@ export function SummaryDashboardModal({ channelId, ...props }: RenderModalProps 
         <Modal
             {...props}
             title="Summary Dashboard"
-            subtitle={collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages. Stay in this channel until it finishes.` : undefined}
+            subtitle={collecting ? `Collecting… ${collected}${byCount ? ` / ${options.messageCount}` : ""} messages${wait && wait !== "scrolling" ? ` (${WAIT_TEXT[wait]})` : ""}. Stay in this channel until it finishes.` : undefined}
             notice={notice ? { message: notice, type: "critical" } : undefined}
             actions={actions}
         >

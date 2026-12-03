@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "@webpack/common";
 
+import type { CollectWait } from "./core/collect";
 import type { ChatMessage } from "./core/messages";
 
 export type Phase = "idle" | "collecting" | "summarizing";
@@ -14,6 +15,8 @@ export interface SummaryStatus {
     phase: Phase;
     /** Messages collected so far while collecting. */
     collected: number;
+    /** What collection is waiting for, while collecting. */
+    wait?: CollectWait;
 }
 
 let status: SummaryStatus = { phase: "idle", collected: 0 };

@@ -297,10 +297,10 @@ test("span segments cover the oldest to the newest message, at most four, with d
 test("collection waits while Discord is loading instead of scrolling again or giving up", async () => {
     const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
     const env = fakeDiscord({ history, pageSize: 2 });
-    // Every scroll triggers a slow load: Discord reports loading for 30 ticks before the older page appears.
+    // Every scroll triggers a slow load: Discord reports loading for 15 ticks before the older page appears.
     let loadingTicks = 0, pending = false;
     const scroll = env.scrollUp, getLoaded = env.getLoaded;
-    env.scrollUp = () => { assert.equal(pending, false, "must not scroll while loading"); pending = true; loadingTicks = 30; return "top"; };
+    env.scrollUp = () => { assert.equal(pending, false, "must not scroll while loading"); pending = true; loadingTicks = 15; return "top"; };
     env.getLoaded = channel => {
         if (pending && --loadingTicks <= 0) { pending = false; scroll(); env.scrolls--; }
         return { ...getLoaded(channel), loading: pending };
@@ -431,4 +431,27 @@ test("webhook topic lines show names, since mentions do not work in code blocks"
     const text = formatWebhookDescription("■ [Plan from <@1>]\n- <@1> said hi", 2, () => "alice");
     assert.match(text, /■ \[Plan from alice\]/);
     assert.match(text, /- <@1> said hi/);
+});
+
+test("collection keeps going when Discord's loading flag gets stuck", async () => {
+    const history = Array.from({ length: 6 }, (_, i) => msg(`m${i}`, NOW - (6 - i) * HOUR));
+    const env = fakeDiscord({ history, pageSize: 1 });
+    // The first request for older messages hangs: the flag stays on until the chat is nudged and asked again.
+    let stuck = true;
+    const getLoaded = env.getLoaded;
+    env.getLoaded = () => ({ ...getLoaded(), loading: stuck });
+    env.nudge = () => { env.nudges = (env.nudges ?? 0) + 1; stuck = false; };
+    const waits = [];
+    const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, { ...fast, onWait: wait => waits.push(wait) });
+    assert.equal(result.messages.length, 6, "collects everything after the retry");
+    assert.equal(env.nudges, 1);
+    assert.deepEqual(waits.slice(0, 2), ["loading", "retrying"]);
+});
+
+test("a loading flag that never clears does not stall collection forever", async () => {
+    const env = fakeDiscord({ history: [msg("a", NOW - 2 * HOUR), msg("b", NOW - HOUR)], pageSize: 1 });
+    env.getLoaded = () => ({ messages: [msg("b", NOW - HOUR)], loading: true });
+    env.nudge = () => {};
+    const result = await collectByScrolling("c1", NOW - 24 * HOUR, env, { ...fast, idleTicks: 3 });
+    assert.equal(result.complete, false, "reported as stopped early, not as the start of the channel");
 });

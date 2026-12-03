@@ -43,7 +43,7 @@ const COLLECTING_CLASS = "vc-chatsummaries-collecting";
 
 async function collect(channelId: string, options: DashboardOptions) {
     collection = new AbortController();
-    setStatus({ phase: "collecting", collected: 0 });
+    setStatus({ phase: "collecting", collected: 0, wait: undefined });
     const byCount = options.mode === "count";
     // Hide images, videos, GIFs and embeds while scrolling: they are not summarized anyway, and loading them
     // slows the scroll down and makes the chat jump as they appear.
@@ -52,6 +52,10 @@ async function collect(channelId: string, options: DashboardOptions) {
         return await collectByScrolling(channelId, byCount ? 0 : Date.now() - options.rangeHours * 3_600_000, discordCollectorEnv, {
             signal: collection.signal,
             onProgress: count => setStatus({ collected: count }),
+            onWait: wait => {
+                setStatus({ wait });
+                if (wait === "retrying") logger.info("Discord stopped answering while loading older messages; nudging the chat to ask again.");
+            },
             targetCount: byCount ? options.messageCount : undefined,
             countsToward: message => isConversation(message, options.includeBots, options.authorIds)
         });
@@ -138,7 +142,7 @@ async function summarize(channelId: string, options: DashboardOptions, closeDash
             const scope = mode === "count" ? `the last ${options.messageCount} messages` : "this time range";
             return toast(options.authorIds.size ? `No messages from the selected users in ${scope}.` : `No messages found in ${scope}.`);
         }
-        if (!result.complete) toast(`Stopped collecting after 4 minutes. Summarizing the ${messages.length} messages collected.`);
+        if (!result.complete) toast(`Collection stopped early (time limit, or Discord stopped loading older messages). Summarizing the ${messages.length} messages collected.`);
         if (options.autoSaveTxt) saveTxt(channelId, messages);
     }
 
