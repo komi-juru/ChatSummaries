@@ -39,10 +39,15 @@ function saveTxt(channelId: string, messages: ChatMessage[]) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const COLLECTING_CLASS = "vc-chatsummaries-collecting";
+
 async function collect(channelId: string, options: DashboardOptions) {
     collection = new AbortController();
     setStatus({ phase: "collecting", collected: 0 });
     const byCount = options.mode === "count";
+    // Hide images, videos, GIFs and embeds while scrolling: they are not summarized anyway, and loading them
+    // slows the scroll down and makes the chat jump as they appear.
+    document.body.classList.add(COLLECTING_CLASS);
     try {
         return await collectByScrolling(channelId, byCount ? 0 : Date.now() - options.rangeHours * 3_600_000, discordCollectorEnv, {
             signal: collection.signal,
@@ -52,6 +57,7 @@ async function collect(channelId: string, options: DashboardOptions) {
         });
     } finally {
         collection = null;
+        document.body.classList.remove(COLLECTING_CLASS);
     }
 }
 
