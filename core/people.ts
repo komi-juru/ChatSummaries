@@ -25,8 +25,9 @@ export class PeopleTags {
 
     /** Tags in the model's output become `<@id>` mentions; unknown tags are dropped. */
     resolve(summary: string): string {
-        let text = summary.replace(/@?\{(u\d+)\}/g, (_, tag: string) => {
-            const id = this.ids.get(tag);
+        // Tolerates the usual slips: "{U1}", "{ u1 }", "{{u1}}", "@{u1}".
+        let text = summary.replace(/@?\{\{?\s*(u\d+)\s*\}?\}/gi, (_, tag: string) => {
+            const id = this.ids.get(tag.toLowerCase());
             return id ? `<@${id}>` : "";
         });
         // The model sometimes writes the name next to the tag as well, often in bold: "Alice {u1}", "**Alice** {u1}",

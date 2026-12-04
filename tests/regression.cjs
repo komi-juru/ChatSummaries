@@ -235,6 +235,8 @@ test("people are tagged in the log and tags in the summary become mentions", () 
     assert.equal(people.resolve("**alice** {u1} and **사과**({u2}), {u1} (alice)"), "<@1> and <@2>, <@1>");
     // The same tag twice in a row becomes one mention; different people side by side stay.
     assert.equal(people.resolve("{u1} {u1}님, @{u2}({u2}) and {u1} {u2}"), "<@1>님, <@2> and <@1> <@2>");
+    // Sloppy tags still resolve.
+    assert.equal(people.resolve("{U1}, { u2 }, {{u1}} and **{u2}**"), "<@1>, <@2>, <@1> and **<@2>**");
     assert.equal(mentionsToNames("<@1> and <@!2>", id => ({ 1: "alice", 2: "사과" })[id]), "alice and 사과");
 });
 
@@ -313,4 +315,23 @@ test("cancelling and the time cap stop collection", async () => {
     const result = await collectHistory("c1", 0, slow, { maxDurationMs: 2500 });
     assert.equal(result.complete, false);
     assert.equal(result.messages.length, 150);
+});
+
+test("summaries shaped like real model output end up with exactly one mention per person mention", () => {
+    const people = new PeopleTags();
+    people.label("1", "Haise"); people.label("2", "KolbyDoesArt"); people.label("3", "Aurum.SV");
+    const out = people.resolve([
+        "■ [Plans from {u1}]",
+        "- **Haise** {u1}와 **KolbyDoesArt** {u2} 등이 토론함.",
+        "- @{u3} {u3}님은 동의했습니다.",
+        "- {u2}(KolbyDoesArt)는 농담함. Haise와 {u3}도 웃음."
+    ].join("\n"));
+    assert.equal(out, [
+        "■ [Plans from <@1>]",
+        "- <@1>와 <@2> 등이 토론함.",
+        "- <@3>님은 동의했습니다.",
+        "- <@2>는 농담함. Haise와 <@3>도 웃음."
+    ].join("\n"));
+    // Topic lines show names, since mentions cannot be clicked there.
+    assert.match(formatWebhookDescription(out, 3, id => ({ 1: "Haise", 2: "KolbyDoesArt", 3: "Aurum.SV" })[id]), /■ \[Plans from Haise\]/);
 });
