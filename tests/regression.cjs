@@ -231,6 +231,8 @@ test("people are tagged in the log and tags in the summary become mentions", () 
     assert.equal(people.resolve("- **{u1}** asked for a 사과; {u2} agreed"), "- **<@1>** asked for a 사과; <@2> agreed");
     // A name written next to its tag is not doubled, and unknown tags disappear.
     assert.equal(people.resolve("alice ({u1}) and 사과 {u2} met {u9}"), "<@1> and <@2> met ");
+    // Names written next to their tag, plain or bold, before or after it, are not doubled.
+    assert.equal(people.resolve("**alice** {u1} and **사과**({u2}), {u1} (alice)"), "<@1> and <@2>, <@1>");
     assert.equal(mentionsToNames("<@1> and <@!2>", id => ({ 1: "alice", 2: "사과" })[id]), "alice and 사과");
 });
 

@@ -29,9 +29,14 @@ export class PeopleTags {
             const id = this.ids.get(tag);
             return id ? `<@${id}>` : "";
         });
-        // The model sometimes writes the name next to the tag as well ("Alice {u1}" or "Alice ({u1})").
+        // The model sometimes writes the name next to the tag as well, often in bold: "Alice {u1}", "**Alice** {u1}",
+        // "Alice ({u1})" or "{u1} (Alice)". The mention already shows the name, so the written one is dropped.
         for (const [id, { name }] of this.people) {
-            text = text.replace(new RegExp(`@?${escapeRegExp(name)}\\s*\\(\\s*<@${id}>\\s*\\)|@?${escapeRegExp(name)}\\s+<@${id}>`, "g"), `<@${id}>`);
+            const written = `(?:\\*\\*|__)?@?${escapeRegExp(name)}(?:\\*\\*|__)?`;
+            const mention = `<@${id}>`;
+            text = text
+                .replace(new RegExp(`${written}[ \\t]*\\([ \\t]*${mention}[ \\t]*\\)|${written}[ \\t]*${mention}`, "gi"), mention)
+                .replace(new RegExp(`${mention}[ \\t]*\\(${written}\\)`, "gi"), mention);
         }
         return text.replace(/[ \t]{2,}/g, " ");
     }
