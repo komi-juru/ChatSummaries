@@ -38,6 +38,8 @@ export class PeopleTags {
                 .replace(new RegExp(`${written}[ \\t]*\\([ \\t]*${mention}[ \\t]*\\)|${written}[ \\t]*${mention}`, "gi"), mention)
                 .replace(new RegExp(`${mention}[ \\t]*\\(${written}\\)`, "gi"), mention);
         }
+        // And sometimes the tag twice in a row ("{u1} {u1}", "{u1}({u1})").
+        text = text.replace(/(<@\d+>)(?:[ \t]*\(?[ \t]*\1[ \t]*\)?)+/g, "$1");
         return text.replace(/[ \t]{2,}/g, " ");
     }
 }

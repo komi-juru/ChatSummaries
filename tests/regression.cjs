@@ -233,6 +233,8 @@ test("people are tagged in the log and tags in the summary become mentions", () 
     assert.equal(people.resolve("alice ({u1}) and 사과 {u2} met {u9}"), "<@1> and <@2> met ");
     // Names written next to their tag, plain or bold, before or after it, are not doubled.
     assert.equal(people.resolve("**alice** {u1} and **사과**({u2}), {u1} (alice)"), "<@1> and <@2>, <@1>");
+    // The same tag twice in a row becomes one mention; different people side by side stay.
+    assert.equal(people.resolve("{u1} {u1}님, @{u2}({u2}) and {u1} {u2}"), "<@1>님, <@2> and <@1> <@2>");
     assert.equal(mentionsToNames("<@1> and <@!2>", id => ({ 1: "alice", 2: "사과" })[id]), "alice and 사과");
 });
 
