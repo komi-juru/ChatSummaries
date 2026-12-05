@@ -32,7 +32,7 @@ Supported engines:
 
 - Gemini: https://aistudio.google.com/api-keys
 - DeepSeek: https://platform.deepseek.com/
-- OpenAI: https://platform.openai.com/api-keys (the base URL can point to any OpenAI-compatible API, like OpenRouter or Groq)
+- OpenAI: https://platform.openai.com/api-keys
 
 ## Update
 
