@@ -45,6 +45,6 @@ pnpm build
 
 ## Privacy
 
-Messages are loaded 50 at a time, the same way Discord loads them when you scroll up, and sent to the AI provider you chose. Nothing is stored anywhere else. If you set a webhook, the summary is posted there too.
+Messages are sent to the AI provider you chose. If you set a webhook, the summary is posted there too.
 
 This plugin is not affiliated with or supported by Vencord.
